@@ -143,7 +143,11 @@ Not all commands are available unless a file is loaded. Also, some commands are 
 
   Set the height of the currently focused item.
 
-* ``item_set_analog off | step | interpolated``
+* ``item_set_analog <off | step | interpolated> [viewport | type | global]``
+
+  Set the analog display mode of the currently focused item.
+
+* ``item_set_analog_scale <viewport | type | global>``
 
   Set the analog display mode of the currently focused item.
 
