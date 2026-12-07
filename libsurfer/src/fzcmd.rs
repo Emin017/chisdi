@@ -44,7 +44,7 @@ pub enum ParamGreed {
     Custom(&'static QuerySplitter),
 }
 
-pub type Parser<T> = Box<dyn Fn(&str, RestQuery) -> Option<Command<T>>>;
+pub type Parser<T> = Box<dyn FnOnce(&str, RestQuery) -> Option<Command<T>>>;
 
 pub enum Command<T> {
     Terminal(T),
@@ -151,7 +151,7 @@ fn handle_non_terminal_fuzz<T>(
     query: &str,
     greed: &ParamGreed,
     suggestions: &[String],
-    parser: &Parser<T>,
+    parser: Parser<T>,
 ) -> FuzzyOutput {
     let (leading_whitespace, current_section, delim, rest_query) = split_query(query, greed);
     let rest_query = delim.clone() + &rest_query;
@@ -194,7 +194,7 @@ fn handle_non_terminal_fuzz<T>(
                     &rest_query,
                     &next_greed,
                     &next_suggestions,
-                    &next_parser,
+                    next_parser,
                 );
                 match next_result {
                     FuzzyOutput {
@@ -234,7 +234,7 @@ fn handle_non_terminal_fuzz<T>(
 pub fn expand_command<T>(query: &str, command: Command<T>) -> FuzzyOutput {
     match command {
         Command::NonTerminal(greed, suggestions, parser) => {
-            let fuzz_result = handle_non_terminal_fuzz("", query, &greed, &suggestions, &parser);
+            let fuzz_result = handle_non_terminal_fuzz("", query, &greed, &suggestions, parser);
             match fuzz_result {
                 FuzzyOutput {
                     expanded,
@@ -306,7 +306,7 @@ mod tests {
     fn get_parser() -> Command<CommandOutputs> {
         fn single_word(
             suggestions: Vec<String>,
-            rest_command: Box<dyn Fn(&str) -> Option<Command<CommandOutputs>>>,
+            rest_command: Box<dyn FnOnce(&str) -> Option<Command<CommandOutputs>>>,
         ) -> Option<Command<CommandOutputs>> {
             Some(Command::NonTerminal(
                 ParamGreed::Word,
@@ -316,7 +316,7 @@ mod tests {
         }
         fn optional_word(
             suggestions: Vec<String>,
-            rest_command: Box<dyn Fn(&str) -> Option<Command<CommandOutputs>>>,
+            rest_command: Box<dyn FnOnce(&str) -> Option<Command<CommandOutputs>>>,
         ) -> Option<Command<CommandOutputs>> {
             Some(Command::NonTerminal(
                 ParamGreed::OptionalWord,
@@ -326,7 +326,7 @@ mod tests {
         }
         fn single_comma_separation(
             suggestions: Vec<String>,
-            rest_command: Box<dyn Fn(&str) -> Option<Command<CommandOutputs>>>,
+            rest_command: Box<dyn FnOnce(&str) -> Option<Command<CommandOutputs>>>,
         ) -> Option<Command<CommandOutputs>> {
             Some(Command::NonTerminal(
                 ParamGreed::ToComma,

@@ -826,10 +826,6 @@ pub(crate) fn get_parser(state: &SystemState) -> Command<Message> {
                                     "type".to_string(),
                                 ],
                                 Box::new(move |scale, _| {
-                                    // FIXME: duplicated code due to the function not being FnOnce
-                                    let main_message =
-                                        Message::SetAnalogRenderStyle(MessageTarget::CurrentSelection, style);
-
                                     let scale_message = match scale {
                                         "viewport" => Some(AnalogYAxisScale::Viewport),
                                         "global" => Some(AnalogYAxisScale::Global),
