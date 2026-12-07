@@ -86,6 +86,8 @@ use crate::arrow::ArrowAnnotation;
 use crate::channels::checked_send;
 use crate::comment::CommentMessage;
 use crate::config::AutoLoad;
+use crate::displayed_item::AnalogSettings;
+use crate::displayed_item::AnalogYAxisScale;
 use crate::displayed_item_tree::ItemIndex;
 use crate::displayed_item_tree::TargetPosition;
 use crate::rectangle::RectAnnotation;
@@ -915,6 +917,7 @@ impl SystemState {
 
                 let mut redraw = false;
 
+                // FIXME: modify_message_target but on field_refs
                 match displayed_field_ref {
                     MessageTarget::Explicit(field_ref) => {
                         if let Some(DisplayedItem::Variable(displayed_variable)) =
@@ -964,33 +967,8 @@ impl SystemState {
                     color_name.clone().unwrap_or("default".into())
                 ));
                 self.invalidate_draw_commands();
-                let waves = self.user.waves.as_mut()?;
 
-                match vidx {
-                    MessageTarget::Explicit(vidx) => {
-                        let node = waves.items_tree.get_visible(vidx)?;
-                        waves
-                            .displayed_items
-                            .entry(node.item_ref)
-                            .and_modify(|item| item.set_color(&color_name));
-                    }
-                    MessageTarget::CurrentSelection => {
-                        if let Some(focused) = waves.focused_item {
-                            let node = waves.items_tree.get_visible(focused)?;
-                            waves
-                                .displayed_items
-                                .entry(node.item_ref)
-                                .and_modify(|item| item.set_color(&color_name));
-                        }
-
-                        for node in waves.items_tree.iter_visible_selected() {
-                            waves
-                                .displayed_items
-                                .entry(node.item_ref)
-                                .and_modify(|item| item.set_color(&color_name));
-                        }
-                    }
-                }
+                self.modify_message_target(vidx, &|item| item.set_color(&color_name));
             }
             Message::ItemNameChange(vidx, name) => {
                 self.save_current_canvas(format!(
@@ -1007,132 +985,65 @@ impl SystemState {
             }
             Message::ItemNameReset(target) => {
                 self.save_current_canvas("Resetting item name(s)".to_owned());
-                let waves = self.user.waves.as_mut()?;
-                match target {
-                    MessageTarget::Explicit(vidx) => {
-                        let node = waves.items_tree.get_visible(vidx)?;
-                        waves
-                            .displayed_items
-                            .entry(node.item_ref)
-                            .and_modify(|item| item.set_name(None));
-                    }
-                    MessageTarget::CurrentSelection => {
-                        for node in waves.items_tree.iter_visible_selected() {
-                            waves
-                                .displayed_items
-                                .entry(node.item_ref)
-                                .and_modify(|item| item.set_name(None));
-                        }
-                    }
-                }
+
+                self.modify_message_target(target, &|item| item.set_name(None));
             }
             Message::ItemBackgroundColorChange(vidx, color_name) => {
                 self.save_current_canvas(format!(
                     "Change item background color to {}",
                     color_name.clone().unwrap_or("default".into())
                 ));
-                let waves = self.user.waves.as_mut()?;
 
-                match vidx {
-                    MessageTarget::Explicit(vidx) => {
-                        let node = waves.items_tree.get_visible(vidx)?;
-                        waves
-                            .displayed_items
-                            .entry(node.item_ref)
-                            .and_modify(|item| item.set_background_color(&color_name));
-                    }
-                    MessageTarget::CurrentSelection => {
-                        if let Some(focused) = waves.focused_item {
-                            let node = waves.items_tree.get_visible(focused)?;
-                            waves
-                                .displayed_items
-                                .entry(node.item_ref)
-                                .and_modify(|item| item.set_background_color(&color_name));
-                        }
-
-                        for node in waves.items_tree.iter_visible_selected() {
-                            waves
-                                .displayed_items
-                                .entry(node.item_ref)
-                                .and_modify(|item| item.set_background_color(&color_name));
-                        }
-                    }
-                }
+                self.modify_message_target(vidx, &|item| item.set_background_color(&color_name));
             }
             Message::ItemHeightScalingFactorChange(vidx, scale) => {
                 self.save_current_canvas(format!("Change item height scaling factor to {scale}"));
-                let waves = self.user.waves.as_mut()?;
 
-                match vidx {
-                    MessageTarget::Explicit(vidx) => {
-                        let node = waves.items_tree.get_visible(vidx)?;
-                        waves
-                            .displayed_items
-                            .entry(node.item_ref)
-                            .and_modify(|item| item.set_height_scaling_factor(scale));
-                    }
-                    MessageTarget::CurrentSelection => {
-                        if let Some(focused) = waves.focused_item {
-                            let node = waves.items_tree.get_visible(focused)?;
-                            waves
-                                .displayed_items
-                                .entry(node.item_ref)
-                                .and_modify(|item| item.set_height_scaling_factor(scale));
-                        }
-
-                        for node in waves.items_tree.iter_visible_selected() {
-                            waves
-                                .displayed_items
-                                .entry(node.item_ref)
-                                .and_modify(|item| item.set_height_scaling_factor(scale));
-                        }
-                    }
-                }
+                self.modify_message_target(vidx, &|item| item.set_height_scaling_factor(scale));
             }
-            Message::SetAnalogSettings(vidx, new_settings) => {
+            Message::SetAnalogRenderStyle(target, style) => {
                 self.save_current_canvas("Set analog state".into());
                 self.invalidate_draw_commands();
                 let analog_waveform_multiplier = self.user.config.layout.analog_waveform_multiplier;
-                let waves = self.user.waves.as_mut()?;
 
                 // Update settings while preserving existing cache
                 let update = |item: &mut DisplayedItem| {
                     if let DisplayedItem::Variable(var) = item {
-                        match (&mut var.analog, new_settings) {
-                            (Some(s), Some(new)) => s.settings = new,
-                            (None, Some(new)) => {
-                                var.analog = Some(AnalogVarState::new(new));
-                                var.height_scaling_factor = Some(analog_waveform_multiplier);
-                            }
-                            (_, None) => var.analog = None,
+                        if let Some(style) = style {
+                            let mut state =
+                                var.analog
+                                    .take()
+                                    .unwrap_or(AnalogVarState::new(AnalogSettings {
+                                        render_style: style,
+                                        y_axis_scale: AnalogYAxisScale::default(),
+                                    }));
+                            state.settings.render_style = style;
+                            state.cache = None;
+
+                            var.analog = Some(state);
+                            var.height_scaling_factor = Some(analog_waveform_multiplier);
+                        } else {
+                            var.analog = None;
                         }
                     }
                 };
 
-                match vidx {
-                    MessageTarget::Explicit(vidx) => {
-                        let node = waves.items_tree.get_visible(vidx)?;
-                        waves
-                            .displayed_items
-                            .entry(node.item_ref)
-                            .and_modify(update);
-                    }
-                    MessageTarget::CurrentSelection => {
-                        if let Some(focused) = waves.focused_item {
-                            let node = waves.items_tree.get_visible(focused)?;
-                            waves
-                                .displayed_items
-                                .entry(node.item_ref)
-                                .and_modify(update);
-                        }
-                        for node in waves.items_tree.iter_visible_selected() {
-                            waves
-                                .displayed_items
-                                .entry(node.item_ref)
-                                .and_modify(update);
+                self.modify_message_target(target, &update);
+            }
+            Message::SetAnalogYScale(target, scale) => {
+                self.save_current_canvas("Set analog Y scale".into());
+                self.invalidate_draw_commands();
+
+                // Update settings while preserving existing cache
+                let update = |item: &mut DisplayedItem| {
+                    if let DisplayedItem::Variable(var) = item {
+                        if let Some(analog) = &mut var.analog {
+                            analog.settings.y_axis_scale = scale;
                         }
                     }
-                }
+                };
+
+                self.modify_message_target(target, &update);
             }
             Message::MoveCursorToTransition {
                 next,
@@ -2773,6 +2684,33 @@ impl SystemState {
         {
             ctx.copy_text(text);
         }
+    }
+
+    pub fn modify_message_target(
+        &mut self,
+        vidx: MessageTarget<VisibleItemIndex>,
+        f: &impl Fn(&mut DisplayedItem),
+    ) -> Option<()> {
+        let waves = self.user.waves.as_mut()?;
+
+        match vidx {
+            MessageTarget::Explicit(vidx) => {
+                let node = waves.items_tree.get_visible(vidx)?;
+                waves.displayed_items.entry(node.item_ref).and_modify(f);
+            }
+            MessageTarget::CurrentSelection => {
+                if let Some(focused) = waves.focused_item {
+                    let node = waves.items_tree.get_visible(focused)?;
+                    waves.displayed_items.entry(node.item_ref).and_modify(f);
+                }
+
+                for node in waves.items_tree.iter_visible_selected() {
+                    waves.displayed_items.entry(node.item_ref).and_modify(f);
+                }
+            }
+        }
+
+        Some(())
     }
 }
 

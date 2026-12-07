@@ -450,9 +450,16 @@ pub enum Message {
     /// Toggle whether a compound variable's field (path relative to the variable's root) is
     /// expanded to show its own subfields.
     ToggleVariableFieldFold(DisplayedItemRef, Vec<String>),
-    SetAnalogSettings(
+    /// Disable analog rendering of the target
+    SetAnalogRenderStyle(
         MessageTarget<VisibleItemIndex>,
-        Option<crate::displayed_item::AnalogSettings>,
+        Option<crate::displayed_item::AnalogRenderStyle>,
+    ),
+    /// Sets the analog y scale of the target. If the target is not rendered as analog,
+    /// this is ignored
+    SetAnalogYScale(
+        MessageTarget<VisibleItemIndex>,
+        crate::displayed_item::AnalogYAxisScale,
     ),
     BuildAnalogCache {
         display_id: DisplayedItemRef,

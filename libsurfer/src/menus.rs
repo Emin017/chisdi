@@ -860,7 +860,7 @@ impl SystemState {
         group_target: MessageTarget<VisibleItemIndex>,
         type_limits_available: bool,
     ) {
-        use crate::displayed_item::{AnalogRenderStyle, AnalogSettings, AnalogYAxisScale};
+        use crate::displayed_item::{AnalogRenderStyle, AnalogYAxisScale};
 
         let current = variable.analog.as_ref().map(|a| a.settings);
         let current_style = current.map(|s| s.render_style);
@@ -868,52 +868,40 @@ impl SystemState {
 
         ui.label("Render style");
         if ui.radio(current.is_none(), "Off").clicked() && current.is_some() {
-            msgs.push(Message::SetAnalogSettings(group_target, None));
+            msgs.push(Message::SetAnalogRenderStyle(group_target, None));
         }
         for style in [AnalogRenderStyle::Step, AnalogRenderStyle::Interpolated] {
             if ui
                 .radio(current_style == Some(style), style.label())
                 .clicked()
-                && current_style != Some(style)
             {
-                let new = AnalogSettings {
-                    render_style: style,
-                    ..current.unwrap_or_default()
-                };
-                msgs.push(Message::SetAnalogSettings(group_target, Some(new)));
+                msgs.push(Message::SetAnalogRenderStyle(group_target, Some(style)));
             }
         }
 
         ui.separator();
 
-        ui.label("Y-axis scale");
-        for scale in [AnalogYAxisScale::Viewport, AnalogYAxisScale::Global] {
-            if ui
-                .radio(current_scale == Some(scale), scale.label())
-                .clicked()
-                && current_scale != Some(scale)
-            {
-                let new = AnalogSettings {
-                    y_axis_scale: scale,
-                    ..current.unwrap_or_default()
-                };
-                msgs.push(Message::SetAnalogSettings(group_target, Some(new)));
+        if current.is_some() {
+            ui.label("Y-axis scale");
+            for scale in [AnalogYAxisScale::Viewport, AnalogYAxisScale::Global] {
+                if ui
+                    .radio(current_scale == Some(scale), scale.label())
+                    .clicked()
+                {
+                    msgs.push(Message::SetAnalogYScale(group_target, scale));
+                }
             }
-        }
 
-        let scale = AnalogYAxisScale::TypeLimits;
-        let response = ui.add_enabled(
-            type_limits_available,
-            egui::RadioButton::new(current_scale == Some(scale), scale.label()),
-        );
-        if !type_limits_available {
-            response.on_disabled_hover_text("Type range not available for this translator");
-        } else if response.clicked() && current_scale != Some(scale) {
-            let new = AnalogSettings {
-                y_axis_scale: scale,
-                ..current.unwrap_or_default()
-            };
-            msgs.push(Message::SetAnalogSettings(group_target, Some(new)));
+            let scale = AnalogYAxisScale::TypeLimits;
+            let response = ui.add_enabled(
+                type_limits_available,
+                egui::RadioButton::new(current_scale == Some(scale), scale.label()),
+            );
+            if !type_limits_available {
+                response.on_disabled_hover_text("Type range not available for this translator");
+            } else if response.clicked() && current_scale != Some(scale) {
+                msgs.push(Message::SetAnalogYScale(group_target, scale));
+            }
         }
 
         ui.separator();

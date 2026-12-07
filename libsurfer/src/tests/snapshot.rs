@@ -1,6 +1,6 @@
 use std::{env, fs::File, io::IsTerminal};
 
-use crate::{arrow::WavePoint, graphics::Anchor};
+use crate::{arrow::WavePoint, displayed_item::AnalogYAxisScale, graphics::Anchor};
 use base64::{Engine, engine::general_purpose};
 use camino::{Utf8Path, Utf8PathBuf};
 use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, Rect};
@@ -3327,17 +3327,17 @@ snapshot_ui_with_file_and_msgs! {analog_waveform_with_4state, "examples/analog.v
         String::from("Unsigned"),
     ),
 
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(0)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
     ),
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(1)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step),
     ),
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(3)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step),
     ),
     Message::ItemHeightScalingFactorChange(
         MessageTarget::Explicit(VisibleItemIndex(0)),
@@ -3360,9 +3360,9 @@ snapshot_ui_with_file_and_msgs! {analog_waveform_interpolate_full, "examples/ana
     ]),
 
     // Configure analog interpolated mode
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(0)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
     ),
 
     Message::ItemHeightScalingFactorChange(
@@ -3383,9 +3383,9 @@ snapshot_ui_with_file_and_msgs! {analog_waveform_interpolate_nan, "examples/anal
     ]),
 
     // Configure analog interpolated mode
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(0)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
     ),
 
     Message::ItemHeightScalingFactorChange(
@@ -3406,9 +3406,9 @@ snapshot_ui_with_file_and_msgs! {analog_waveform_interpolate_nan_at_start, "exam
     ]),
 
     // Configure analog interpolated mode
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(0)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
     ),
 
     Message::ItemHeightScalingFactorChange(
@@ -3431,9 +3431,9 @@ snapshot_ui_with_file_and_msgs! {analog_waveform_interpolate_at_start_range, "ex
     ]),
 
     // Configure analog interpolated mode
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(0)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
     ),
 
     Message::ItemHeightScalingFactorChange(
@@ -3456,21 +3456,29 @@ snapshot_ui_with_file_and_msgs! {analog_waveform_scroll_negative, "examples/anal
         VariableRef::from_hierarchy_string("top.sine_4state"),
     ]),
 
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(0)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Global }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step),
     ),
-    Message::SetAnalogSettings(
+    Message::SetAnalogYScale(
+        MessageTarget::Explicit(VisibleItemIndex(0)),
+        AnalogYAxisScale::Global,
+    ),
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(1)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step),
     ),
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(2)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Global }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
     ),
-    Message::SetAnalogSettings(
+    Message::SetAnalogYScale(
+        MessageTarget::Explicit(VisibleItemIndex(2)),
+        AnalogYAxisScale::Global,
+    ),
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(3)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
     ),
     Message::AddTimeLine(None),
 
@@ -3493,9 +3501,9 @@ snapshot_ui_with_file_and_msgs! {analog_pulses_no_aliasing1, "examples/analog_pu
         String::from("Unsigned"),
     ),
 
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(0)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step),
     ),
 
     // Make it a bit taller so the analog shape is clear in the snapshot
@@ -3511,9 +3519,13 @@ snapshot_ui_with_file_and_msgs! {analog_pulses_interpolate_to_range, "examples/a
         VariableRef::from_hierarchy_string("top.pulse_int"),
     ]),
     Message::AddTimeLine(None),
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(0)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Global }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated)
+    ),
+    Message::SetAnalogYScale(
+        MessageTarget::Explicit(VisibleItemIndex(0)),
+        AnalogYAxisScale::Global,
     ),
 
     Message::ItemHeightScalingFactorChange(
@@ -3543,9 +3555,9 @@ snapshot_ui_with_file_and_msgs! {analog_pulses_no_aliasing2, "examples/analog_pu
         String::from("Unsigned"),
     ),
 
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(0)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step)
     ),
 
     Message::ItemHeightScalingFactorChange(
@@ -3566,9 +3578,9 @@ snapshot_ui_with_file_and_msgs! {analog_pulses_4state, "examples/analog_pulses.v
         VariableRef::from_hierarchy_string("top.pulse_reg8"),
     ]),
 
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(0)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step),
     ),
 
     Message::ItemHeightScalingFactorChange(
@@ -3585,13 +3597,13 @@ snapshot_ui_with_file_and_msgs! {analog_pulses_4state_zoom, "examples/analog_pul
         VariableRef::from_hierarchy_string("top.pulse_reg8"),
     ]),
 
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(1)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step),
     ),
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(2)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
     ),
 
     Message::SetItemSelected(VisibleItemIndex(1), true),
@@ -3617,22 +3629,30 @@ snapshot_ui_with_file_and_msgs! {analog_pulses_4state_zoom2, "examples/analog_pu
         VariableRef::from_hierarchy_string("top.pulse_reg8"),
     ]),
 
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(1)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step),
     ),
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(2)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Global }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step),
     ),
-    Message::SetAnalogSettings(
+    Message::SetAnalogYScale(
+        MessageTarget::Explicit(VisibleItemIndex(2)),
+        AnalogYAxisScale::Global,
+    ),
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(3)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Global }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
+    ),
+    Message::SetAnalogYScale(
+        MessageTarget::Explicit(VisibleItemIndex(3)),
+        AnalogYAxisScale::Global,
     ),
 
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(4)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
     ),
 
     Message::ItemHeightScalingFactorChange(
@@ -3666,10 +3686,11 @@ snapshot_ui_with_file_and_msgs! {analog_pulses_4state_scroll_subscale, "examples
         VariableRef::from_hierarchy_string("top.pulse_reg8"),
     ]),
 
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(1)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Global }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
     ),
+    Message::SetAnalogYScale(MessageTarget::Explicit(VisibleItemIndex(1)), AnalogYAxisScale::Global),
 
     Message::ItemHeightScalingFactorChange(
         MessageTarget::Explicit(VisibleItemIndex(1)),
@@ -3692,9 +3713,9 @@ snapshot_ui_with_file_and_msgs! {analog_waveform_negive_amplitude, "examples/ana
     ]),
 
     // Configure analog modes
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(0)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step),
     ),
     Message::ItemHeightScalingFactorChange(
         MessageTarget::Explicit(VisibleItemIndex(0)),
@@ -3739,13 +3760,13 @@ snapshot_ui_with_file_and_msgs! {analog_waveform_ieee_inf_nan, "examples/analog_
         }),
         String::from("FP: 64-bit IEEE 754"),
     ),
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(0)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Global }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step),
     ),
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(2)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
     ),
     Message::ItemHeightScalingFactorChange(
         MessageTarget::Explicit(VisibleItemIndex(0)),
@@ -3772,14 +3793,19 @@ snapshot_ui_with_file_and_msgs! {analog_waveform_reg1024, "examples/analog.vcd",
         String::from("Unsigned"),
     ),
 
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(0)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Global }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
     ),
 
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(1)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Global }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step),
+    ),
+
+    Message::SetAnalogYScale(
+        MessageTarget::Explicit(VisibleItemIndex(1)),
+        crate::displayed_item::AnalogYAxisScale::Global,
     ),
 
     Message::ItemHeightScalingFactorChange(
@@ -3833,19 +3859,34 @@ snapshot_ui_with_file_and_msgs! {analog_waveform_type_limits, "examples/analog.v
         String::from("Unsigned"),
     ),
 
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(0)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::TypeLimits }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step),
     ),
 
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(1)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::TypeLimits }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
     ),
 
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(2)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Step, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Global }),
+        Some(crate::displayed_item::AnalogRenderStyle::Step),
+    ),
+
+    Message::SetAnalogYScale(
+        MessageTarget::Explicit(VisibleItemIndex(0)),
+        crate::displayed_item::AnalogYAxisScale::TypeLimits,
+    ),
+
+    Message::SetAnalogYScale(
+        MessageTarget::Explicit(VisibleItemIndex(1)),
+        crate::displayed_item::AnalogYAxisScale::TypeLimits,
+    ),
+
+    Message::SetAnalogYScale(
+        MessageTarget::Explicit(VisibleItemIndex(2)),
+        crate::displayed_item::AnalogYAxisScale::Global,
     ),
 
     Message::ItemHeightScalingFactorChange(
@@ -3957,9 +3998,9 @@ snapshot_ui_with_file_and_msgs! {focus_highlight_background, "examples/analog.vc
         ]
         .into(),
     ),
-    Message::SetAnalogSettings(
+    Message::SetAnalogRenderStyle(
         MessageTarget::Explicit(VisibleItemIndex(1)),
-        Some(crate::displayed_item::AnalogSettings { render_style: crate::displayed_item::AnalogRenderStyle::Interpolated, y_axis_scale: crate::displayed_item::AnalogYAxisScale::Viewport }),
+        Some(crate::displayed_item::AnalogRenderStyle::Interpolated),
     ),
     Message::FocusItem(VisibleItemIndex(1)),
     Message::SetFocusHighlight(FocusHighlight::Background)
