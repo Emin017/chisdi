@@ -1015,7 +1015,14 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
 
   private getIndex(): Promise<HglddIndex | undefined> {
     if (!this.indexPromise) {
-      this.indexPromise = this.loadIndex()
+      this.indexPromise = this.loadIndex().then(async (index) => {
+        // Bundle and variable names need the words firtool renamed.
+        const client = index && (await this.getVerilogServer(index))
+        if (index && client) {
+          index.reservedWords = client.reservedWords
+        }
+        return index
+      })
     }
     return this.indexPromise
   }

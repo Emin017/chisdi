@@ -68,6 +68,10 @@ export interface FlatInstance {
 /** Lookup structure over all `.dd` files of one design. */
 export class HglddIndex {
   readonly modules = new Map<string, HglddModule>()
+  /** The words firtool renames names away from (`input` -> `input_0`), in
+   *  lower case, as circt-verilog-lsp-server reports them; until it has,
+   *  legalized names are shown as written. */
+  reservedWords: ReadonlySet<string> = new Set()
   readonly structs = new Map<string, HglddStruct>()
   private readonly flatVars = new Map<HglddModule, FlatVariable[]>()
   private readonly flatChildren = new Map<HglddModule, FlatInstance[]>()

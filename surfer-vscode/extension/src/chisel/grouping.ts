@@ -240,7 +240,7 @@ export class BundleGrouper {
         if (l.whole) {
           continue
         }
-        const port = portName(variable, sourcePath(l.hglPath, variable).join('.').replace(/\.\[/g, '['))
+        const port = portName(variable, sourcePath(l.hglPath, variable, this.index.reservedWords).join('.').replace(/\.\[/g, '['))
         if (l.signal === signal || ((ports.has(signal) || l.signal === undefined) && port === signal)) {
           return { variable, signal: l.signal ?? signal }
         }

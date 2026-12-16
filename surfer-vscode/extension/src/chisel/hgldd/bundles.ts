@@ -3,34 +3,13 @@
 import { HglddIndex } from './index'
 import { HglddModule, HglddVariable } from './types'
 
-/** SystemVerilog keywords firtool renames by appending `_<n>` (`input` ->
- *  `input_0`).  Only these are mapped back, so that a user name such as
- *  `data_0` is left alone. */
-const SV_KEYWORDS = new Set(
-  (
-    'alias always always_comb always_ff always_latch and assert assign assume automatic before begin bind bins ' +
-    'binsof bit break buf bufif0 bufif1 byte case casex casez cell chandle checker class clocking cmos config const ' +
-    'constraint context continue cover covergroup coverpoint cross deassign default defparam design disable dist do ' +
-    'edge else end endcase endmodule event expect export extends extern final first_match for force foreach forever ' +
-    'fork function generate genvar global highz0 highz1 if iff ifnone ignore_bins illegal_bins implements implies ' +
-    'import incdir include initial inout input inside instance int integer interconnect interface intersect join ' +
-    'large let liblist library local localparam logic longint macromodule matches medium modport module nand ' +
-    'negedge nettype new nexttime nmos nor noshowcancelled not notif0 notif1 null or output package packed parameter ' +
-    'pmos posedge primitive priority program property protected pull0 pull1 pulldown pullup pulsestyle_ondetect ' +
-    'pulsestyle_onevent pure rand randc randcase randsequence rcmos real realtime ref reg reject_on release repeat ' +
-    'restrict return rnmos rpmos rtran rtranif0 rtranif1 s_always s_eventually s_nexttime s_until s_until_with ' +
-    'scalared sequence shortint shortreal showcancelled signed small soft solve specify specparam static string ' +
-    'strong strong0 strong1 struct super supply0 supply1 sync_accept_on sync_reject_on table tagged task this ' +
-    'throughout time timeprecision timeunit tran tranif0 tranif1 tri tri0 tri1 triand trior trireg type typedef union ' +
-    'unique unique0 unsigned until until_with untyped use uwire var vectored virtual void wait wait_order wand weak ' +
-    'weak0 weak1 while wildcard wire with within wor xnor xor'
-  ).split(' ')
-)
-
-/** The Chisel name of a name firtool may have legalized. */
-export function sourceName(name: string): string {
+/** The Chisel name of a name firtool may have legalized: firtool renames a
+ *  name that is one of `reserved` (lower case; the comparison ignores case)
+ *  by appending `_<n>` (`input` -> `input_0`).  Only those are mapped
+ *  back, so that a user name such as `data_0` is left alone. */
+export function sourceName(name: string, reserved: ReadonlySet<string>): string {
   const m = /^(.*)_\d+$/.exec(name)
-  return m && SV_KEYWORDS.has(m[1]) ? m[1] : name
+  return m && reserved.has(m[1].toLowerCase()) ? m[1] : name
 }
 
 /** Whether `variable` is a port of a FixedIORawModule/FixedIOModule, whose
@@ -70,8 +49,8 @@ export function joinPath(path: string[]): string {
 
 /** Splits an HGLDD element path `input_0.bits.rs1` / `in[0].x` into source
  *  components, adding the `io` that FixedIO modules flatten away. */
-export function sourcePath(hglPath: string, variable: HglddVariable): string[] {
-  const comps = (hglPath.match(/\[\d+\]|[^.[\]]+/g) ?? []).map((c, i) => (i === 0 ? sourceName(c) : c))
+export function sourcePath(hglPath: string, variable: HglddVariable, reserved: ReadonlySet<string>): string[] {
+  const comps = (hglPath.match(/\[\d+\]|[^.[\]]+/g) ?? []).map((c, i) => (i === 0 ? sourceName(c, reserved) : c))
   return isFlatIo(variable) ? ['io', ...comps] : comps
 }
 
@@ -89,7 +68,7 @@ export function bundleOf(index: HglddIndex, variable: HglddVariable, prefix = ''
     .elements(variable)
     .filter((l) => !l.whole)
     .map((l) => {
-      const comps = sourcePath(l.hglPath.slice(prefix.length), variable)
+      const comps = sourcePath(l.hglPath.slice(prefix.length), variable, index.reservedWords)
       return { comps, signal: l.signal ?? portName(variable, joinPath(comps)), constant: l.signal === undefined }
     })
     .filter((l) => !only || only.has(l.signal))
@@ -138,7 +117,7 @@ export function moduleContents(
     const whole = index.leaves(variable).find((l) => l.whole)
     if (whole && !seen.has(whole.signal)) {
       seen.add(whole.signal)
-      out.push({ kind: 'scalar', signal: whole.signal, name: prefix + sourceName(variable.name) })
+      out.push({ kind: 'scalar', signal: whole.signal, name: prefix + sourceName(variable.name, index.reservedWords) })
     }
   }
   return out

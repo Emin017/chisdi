@@ -1,5 +1,6 @@
 import { test, describe, before, after } from 'node:test'
 import * as assert from 'node:assert/strict'
+import * as fs from 'fs'
 import * as fsp from 'fs/promises'
 import * as path from 'path'
 import { loadHgldd } from '../hgldd/load'
@@ -10,6 +11,14 @@ import { BundleGrouper, GroupInfo, Placement, bundleTitle, portName } from '../g
 import { ScalaSources } from '../scalaBundles'
 
 import { FIXTURES, FANGSHAN_FIXTURES, needsFangshan } from './fixtures'
+
+/** The reserved words circt-verilog-lsp-server reports, as recorded. */
+const RESERVED: ReadonlySet<string> = new Set(
+  (
+    JSON.parse(fs.readFileSync(path.join(FIXTURES, 'small/verilog-server.json'), 'utf8')).initialize
+      .reservedWords as string[]
+  ).map((w) => w.toLowerCase())
+)
 import { VERILOG_SERVER, verilogServer } from './recordedServer'
 
 const SRC = path.join(FANGSHAN_FIXTURES, 'fangshan-src/fangshan/src')
@@ -49,15 +58,21 @@ describe('bundle trees', () => {
   before(async () => {
     if (!needsFangshan) {
       index = (await loadHgldd([path.join(FANGSHAN_FIXTURES, 'fangshan')])).index
+      index.reservedWords = RESERVED
     }
     small = (await loadHgldd([path.join(FIXTURES, 'small/dd')])).index
+    small.reservedWords = RESERVED
   })
   const bundle = (idx: HglddIndex, module: string, variable: string) =>
     bundleOf(idx, idx.variables(idx.modules.get(module)!).find((v) => v.variable.name === variable)!.variable)!
 
   test('keyword renames map back to the Chisel name', () => {
-    assert.equal(sourceName('input_0'), 'input')
-    assert.equal(sourceName('data_0'), 'data_0')
+    assert.equal(sourceName('input_0', RESERVED), 'input')
+    // firtool compares names to the reserved words ignoring case.
+    assert.equal(sourceName('Input_0', RESERVED), 'Input')
+    assert.equal(sourceName('enum_0', RESERVED), 'enum')
+    assert.equal(sourceName('data_0', RESERVED), 'data_0')
+    assert.equal(sourceName('input_0', new Set()), 'input_0')
   })
 
   test('FixedIO ports nest under io with full names', { skip: needsFangshan }, () => {
@@ -115,6 +130,7 @@ describe('BundleGrouper', { skip: needsFangshan || (!VERILOG_SERVER && 'set CIRC
   after(() => stop?.())
   before(async () => {
     index = (await loadHgldd([path.join(FANGSHAN_FIXTURES, 'fangshan')])).index
+    index.reservedWords = RESERVED
     const sv = (m: HglddModule) => path.join(FANGSHAN_FIXTURES, 'fangshan', `${m.moduleName}.sv`)
     const server = await verilogServer([...index.modules.values()].map(sv))
     stop = server.dispose
