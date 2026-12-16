@@ -24,6 +24,23 @@ pub struct ItemInfo {
     #[serde(rename = "type")]
     pub t: String,
     pub id: DisplayedItemRef,
+    /// Full hierarchical path of a variable, e.g. `top.sub.x`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+/// A named group of variables of one scope, shown in the variable list.
+#[derive(Serialize, Deserialize, Debug, PartialEq, Eq, Clone)]
+pub struct VariableGroup {
+    /// Shown as the group's title; unique within its scope.
+    pub name: String,
+    /// Names of the variables of the scope that belong to the group.
+    /// Names the scope does not have are ignored.
+    #[serde(default)]
+    pub variables: Vec<String>,
+    /// Groups nested in this one.
+    #[serde(default)]
+    pub groups: Vec<VariableGroup>,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
@@ -36,6 +53,7 @@ pub enum WcpResponse {
     add_variables { ids: Vec<DisplayedItemRef> },
     add_scope { ids: Vec<DisplayedItemRef> },
     add_markers { ids: Vec<DisplayedItemRef> },
+    add_group { id: DisplayedItemRef },
     ack,
 }
 
@@ -43,10 +61,40 @@ pub enum WcpResponse {
 #[serde(tag = "event")]
 #[allow(non_camel_case_types)]
 pub enum WcpEvent {
-    waveforms_loaded { source: String },
-    goto_declaration { variable: String },
-    add_drivers { variable: String },
-    add_loads { variable: String },
+    waveforms_loaded {
+        source: String,
+    },
+    goto_declaration {
+        variable: String,
+    },
+    add_drivers {
+        variable: String,
+    },
+    add_loads {
+        variable: String,
+    },
+    /// "Go to declaration" on a group.
+    goto_group_declaration {
+        id: DisplayedItemRef,
+        name: String,
+    },
+    /// A scope was made the active one and the server has no variable groups
+    /// for it. The client may answer with `set_variable_groups`.
+    scope_selected {
+        scope: String,
+    },
+    /// A group in the variable list was clicked: the client is expected to
+    /// add its variables to the waveform.
+    add_variable_group {
+        scope: String,
+        group: String,
+    },
+    /// "Show connections" on a variable (with its full path) or a group.
+    show_connections {
+        id: DisplayedItemRef,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        variable: Option<String>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
@@ -141,6 +189,25 @@ pub enum WcpCommand {
     /// that can be used to reference the added items later
     /// Responds with an error if no waveforms are loaded
     add_markers { markers: Vec<MarkerInfo> },
+    /// Puts the specified items into a new group called `name`, placed where
+    /// the first of them is. Items that are groups keep their contents, so
+    /// groups can be nested by grouping groups.
+    /// Responds with [`WcpResponse::add_group`] which contains the reference
+    /// of the new group.
+    /// Responds with an error if no waveforms are loaded or none of the items
+    /// is displayed.
+    add_group {
+        name: String,
+        items: Vec<DisplayedItemRef>,
+    },
+    /// Shows the variables of `scope` (a `.`-separated path) in the variable
+    /// list as these groups; variables in no group are listed after them.
+    /// Replaces earlier groups of the scope; an empty list removes them.
+    /// Responds with [`WcpResponse::ack`].
+    set_variable_groups {
+        scope: String,
+        groups: Vec<VariableGroup>,
+    },
     /// Reloads the waveform from disk if this is possible for the current waveform format.
     ///
     /// If it is not possible, this has no effect.

@@ -62,6 +62,7 @@ pub mod translation;
 pub mod util;
 pub mod variable_direction;
 pub mod variable_filter;
+pub mod variable_groups;
 mod variable_index;
 pub mod variable_meta;
 pub mod variable_name_type;
@@ -280,6 +281,10 @@ pub struct WcpClientCapabilities {
     pub goto_declaration: bool,
     pub add_drivers: bool,
     pub add_loads: bool,
+    pub goto_group_declaration: bool,
+    pub show_connections: bool,
+    pub scope_selected: bool,
+    pub add_variable_group: bool,
 }
 impl WcpClientCapabilities {
     fn new() -> Self {
@@ -288,6 +293,10 @@ impl WcpClientCapabilities {
             goto_declaration: false,
             add_drivers: false,
             add_loads: false,
+            goto_group_declaration: false,
+            show_connections: false,
+            scope_selected: false,
+            add_variable_group: false,
         }
     }
 }
@@ -318,6 +327,7 @@ impl SystemState {
             Message::SetActiveScope(scope) => {
                 let waves = self.user.waves.as_mut()?;
                 waves.set_active_scope(scope)?;
+                self.notify_scope_selected();
             }
 
             Message::ExpandScope(scope_ref) => {
@@ -1309,6 +1319,8 @@ impl SystemState {
                     .ok()
                     .flatten();
 
+                // Groups belong to the waveform that was loaded before.
+                self.variable_groups.clear();
                 if self.wcp_greeted_signal.load(Ordering::Relaxed)
                     && self.wcp_client_capabilities.waveforms_loaded
                 {
@@ -1330,6 +1342,8 @@ impl SystemState {
                 waves.update_viewports();
                 // make sure we redraw
                 self.invalidate_draw_commands();
+                // A reload keeps the active scope: ask for its groups again.
+                self.notify_scope_selected();
                 // start loading parameters
                 if let Some(cmd) = param_cmd {
                     self.load_variables(cmd);

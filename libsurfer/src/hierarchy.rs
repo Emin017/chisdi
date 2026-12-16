@@ -200,6 +200,7 @@ impl SystemState {
                     let variable_rows = self.build_variable_rows(wave_container, &variables);
                     // Draw header before scroll area
                     self.draw_variable_list_header(ui);
+                    let grouped = self.grouped_variable_rows(ui, scope, &variable_rows);
                     // Parameters shown in variable list
                     if self.parameter_display_location() == ParameterDisplayLocation::Variables {
                         let parameters = wave_container.parameters_in_scope(scope);
@@ -210,6 +211,18 @@ impl SystemState {
                                 .show(ui, |ui| {
                                     ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
                                     self.draw_parameters(msgs, wave_container, &parameters, ui);
+                                    if let Some(grouped) = &grouped {
+                                        self.draw_grouped_variable_rows(
+                                            msgs,
+                                            wave_container,
+                                            ui,
+                                            scope,
+                                            &variable_rows,
+                                            grouped,
+                                            None,
+                                        );
+                                        return;
+                                    }
                                     self.draw_variable_rows(
                                         msgs,
                                         wave_container,
@@ -226,6 +239,24 @@ impl SystemState {
                     let row_height = ui
                         .text_style_height(&TextStyle::Monospace)
                         .max(ui.text_style_height(&TextStyle::Body));
+                    if let Some(grouped) = &grouped {
+                        ScrollArea::both()
+                            .auto_shrink([false; 2])
+                            .id_salt("variables")
+                            .show_rows(ui, row_height, grouped.len(), |ui, row_range| {
+                                ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
+                                self.draw_grouped_variable_rows(
+                                    msgs,
+                                    wave_container,
+                                    ui,
+                                    scope,
+                                    &variable_rows,
+                                    grouped,
+                                    Some(&row_range),
+                                );
+                            });
+                        return;
+                    }
                     ScrollArea::both()
                         .auto_shrink([false; 2])
                         .id_salt("variables")
@@ -762,7 +793,7 @@ impl SystemState {
         rows
     }
 
-    fn draw_variable_rows(
+    pub(crate) fn draw_variable_rows(
         &self,
         msgs: &mut Vec<Message>,
         wave_container: &WaveContainer,

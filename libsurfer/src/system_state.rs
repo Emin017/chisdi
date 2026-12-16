@@ -64,6 +64,8 @@ pub struct SystemState {
     pub(crate) wcp_running_signal: Arc<AtomicBool>,
     pub(crate) wcp_greeted_signal: Arc<AtomicBool>,
     pub(crate) wcp_client_capabilities: WcpClientCapabilities,
+    /// Variable groups a WCP client supplied, by scope path.
+    pub(crate) variable_groups: std::collections::HashMap<String, Vec<surfer_wcp::VariableGroup>>,
 
     /// The draw commands for every variable currently selected
     // For performance reasons, these need caching so we have them in a RefCell for interior
@@ -174,6 +176,7 @@ impl SystemState {
             wcp_running_signal: Arc::new(AtomicBool::new(false)),
             wcp_greeted_signal: Arc::new(AtomicBool::new(false)),
             wcp_client_capabilities: WcpClientCapabilities::new(),
+            variable_groups: std::collections::HashMap::new(),
             gesture_start_location: None,
             gesture_start_time: None,
 

@@ -173,6 +173,8 @@ async fn greet(tx: &Sender<WcpCSMessage>, rx: &mut Receiver<WcpSCMessage>) -> Re
         "zoom_to_fit",
         "add_markers",
         "set_viewport_range_to",
+        "add_group",
+        "set_variable_groups",
     ];
     assert_eq!(commands, e_commands);
 
@@ -440,6 +442,58 @@ wcp_test! {
 }
 
 wcp_test! {
+    add_group_nests_items,
+    (tx, rx) {
+        load_file(&tx, &mut rx, "../examples/counter.vcd").await?;
+
+        send_commands(&tx, vec![
+            WcpCommand::add_items{items: vec!["tb"].into_iter().map(str::to_string).collect(), recursive: false},
+        ]).await?;
+        expect_response!(rx, WcpSCMessage::response(WcpResponse::add_items{ ids: items }));
+        assert_eq!(items.len(), 4);
+
+        // Group two variables, then put that group and a third variable into
+        // an outer group.
+        send_commands(&tx, vec![
+            WcpCommand::add_group { name: "inner".to_string(), items: vec![items[1], items[2]] },
+        ]).await?;
+        expect_response!(rx, WcpSCMessage::response(WcpResponse::add_group{ id: inner }));
+        send_commands(&tx, vec![
+            WcpCommand::add_group { name: "outer".to_string(), items: vec![inner, items[3]] },
+        ]).await?;
+        expect_response!(rx, WcpSCMessage::response(WcpResponse::add_group{ id: outer }));
+
+        send_commands(&tx, vec![WcpCommand::get_item_list]).await?;
+        expect_response!(rx, WcpSCMessage::response(WcpResponse::get_item_list{ ids: order }));
+        // The outer group takes the place of its first member.
+        assert_eq!(order, vec![items[0], outer, inner, items[1], items[2], items[3]]);
+
+        send_commands(&tx, vec![WcpCommand::get_item_info { ids: vec![outer, inner] }]).await?;
+        expect_response!(rx, WcpSCMessage::response(WcpResponse::get_item_info{ results: info }));
+        assert_eq!(info.iter().map(|i| (i.name.as_str(), i.t.as_str())).collect_vec(),
+                   vec![("outer", "Group"), ("inner", "Group")]);
+
+        // Items added afterwards are appended at the top level, not inside a group.
+        send_commands(&tx, vec![
+            WcpCommand::add_items{items: vec!["tb.reset"].into_iter().map(str::to_string).collect(), recursive: false},
+        ]).await?;
+        expect_response!(rx, WcpSCMessage::response(WcpResponse::add_items{ ids: more }));
+        send_commands(&tx, vec![WcpCommand::get_item_list]).await?;
+        expect_response!(rx, WcpSCMessage::response(WcpResponse::get_item_list{ ids: order }));
+        assert_eq!(order.last(), more.first());
+
+        // Unknown items are an error, not a panic.
+        send_commands(&tx, vec![
+            WcpCommand::add_group { name: "none".to_string(), items: vec![proto::DisplayedItemRef(999)] },
+        ]).await?;
+        expect_response!(rx, WcpSCMessage::error{ error: e, arguments: _, message: _ });
+        assert_eq!(e, "add_group");
+
+        Ok(())
+    }
+}
+
+wcp_test! {
     get_item_info,
     (tx, rx) {
         load_file(&tx, &mut rx, "../examples/counter.vcd").await?;
@@ -457,19 +511,23 @@ wcp_test! {
         let expected = vec![
              proto::ItemInfo { name: "_tmp".to_string(),
                  t: "Variable".to_string(),
-                 id: proto::DisplayedItemRef(1)
+                 id: proto::DisplayedItemRef(1),
+                 path: Some("tb._tmp".to_string())
              },
              proto::ItemInfo { name: "clk".to_string(),
                  t: "Variable".to_string(),
-                 id: proto::DisplayedItemRef(2)
+                 id: proto::DisplayedItemRef(2),
+                 path: Some("tb.clk".to_string())
              },
              proto::ItemInfo { name: "overflow".to_string(),
                  t: "Variable".to_string(),
-                 id: proto::DisplayedItemRef(3)
+                 id: proto::DisplayedItemRef(3),
+                 path: Some("tb.overflow".to_string())
              },
              proto::ItemInfo { name: "reset".to_string(),
                  t: "Variable".to_string(),
-                 id: proto::DisplayedItemRef(4)
+                 id: proto::DisplayedItemRef(4),
+                 path: Some("tb.reset".to_string())
              },
         ];
         assert_eq!(info, expected);
@@ -580,6 +638,31 @@ wcp_test! {
 
         assert_eq!(indices.len(), 8);
 
+        Ok(())
+    }
+}
+
+wcp_test! {
+    set_variable_groups_is_acknowledged,
+    (tx, rx) {
+        load_file(&tx, &mut rx, "../examples/counter.vcd").await?;
+        send_commands(
+            &tx,
+            vec![WcpCommand::set_variable_groups {
+                scope: "tb".to_string(),
+                groups: vec![proto::VariableGroup {
+                    name: "bus".to_string(),
+                    variables: vec!["clk".to_string(), "no_such_variable".to_string()],
+                    groups: vec![proto::VariableGroup {
+                        name: "bus.inner".to_string(),
+                        variables: vec!["reset".to_string()],
+                        groups: vec![],
+                    }],
+                }],
+            }],
+        )
+        .await?;
+        expect_ack(&mut rx).await?;
         Ok(())
     }
 }

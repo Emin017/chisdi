@@ -1360,6 +1360,70 @@ snapshot_ui_with_file_and_msgs! {signal_list_works, "examples/counter.vcd", [
     Message::AddVariables(vec![VariableRef::from_hierarchy_string("tb.clk")]),
 ]}
 
+/// `counter.vcd` with its variable list showing groups that a WCP client
+/// supplied for the variables of `tb`.
+fn state_with_variable_groups(filter: &str) -> SystemState {
+    let mut state = SystemState::new_default_config()
+        .unwrap()
+        .with_params(StartupParams {
+            waves: Some(WaveSource::File(
+                get_project_root()
+                    .unwrap()
+                    .join("examples")
+                    .join("counter.vcd")
+                    .try_into()
+                    .unwrap(),
+            )),
+            ..Default::default()
+        });
+    loop {
+        state.handle_async_messages();
+        state.handle_batch_commands();
+        if state.waves_fully_loaded() {
+            break;
+        }
+    }
+    let group = |name: &str, variables: &[&str], groups| surfer_wcp::VariableGroup {
+        name: name.to_string(),
+        variables: variables.iter().map(ToString::to_string).collect(),
+        groups,
+    };
+    state.variable_groups.insert(
+        "tb".to_string(),
+        vec![group(
+            "io.control",
+            &["clk", "not_in_this_scope"],
+            vec![group("io.control.inner", &["reset"], vec![])],
+        )],
+    );
+    let msgs = [
+        Message::SetMenuVisible(false),
+        Message::SetToolbarVisible(false),
+        Message::SetOverviewVisible(false),
+        Message::CloseOpenSiblingStateFileDialog {
+            load_state: false,
+            do_not_show_again: true,
+        },
+        Message::SetShowVariableDirection(false),
+        Message::SetActiveScope(Some(ScopeType::WaveScope(ScopeRef::from_strs(&["tb"])))),
+    ];
+    for message in msgs {
+        state.update(message);
+    }
+    state.user.variable_filter.name_filter_str.push_str(filter);
+    wait_for_waves_fully_loaded(&mut state, 10);
+    state
+}
+
+snapshot_ui!(variable_list_groups_are_closed_at_first, || {
+    state_with_variable_groups("")
+});
+
+// A filter shows what it matches, so the groups holding matches are open.
+snapshot_ui!(variable_list_groups_open_when_filtering, || {
+    state_with_variable_groups("e")
+});
+
 snapshot_ui_with_file_and_msgs! {draw_from_first_value, "examples/offset_100us.vcd", [
     Message::AddVariables(vec![VariableRef::from_hierarchy_string("testbench.clock"),
                                VariableRef::from_hierarchy_string("testbench.counter"),

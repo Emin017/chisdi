@@ -99,10 +99,17 @@ impl SystemState {
                                         (item.name.clone(), "Group".to_string())
                                     }
                                 };
+                                let path = match item {
+                                    DisplayedItem::Variable(var) => {
+                                        Some(var.variable_ref.full_path_string_no_index())
+                                    }
+                                    _ => None,
+                                };
                                 items.push(ItemInfo {
                                     name,
                                     t: item_type,
                                     id: *id,
+                                    path,
                                 });
                             } else {
                                 self.send_error(
@@ -272,6 +279,37 @@ impl SystemState {
                             );
                         }
                     }
+                    WcpCommand::add_group { name, items } => {
+                        if self.user.waves.is_none() {
+                            self.send_error("add_group", vec![], "No waveform loaded");
+                            return;
+                        }
+                        self.save_current_canvas(format!("Add group {name}"));
+                        let refs = items.iter().map(|id| id.0.into()).collect_vec();
+                        let group = self
+                            .user
+                            .waves
+                            .as_mut()
+                            .and_then(|waves| waves.group_items(name.clone(), &refs));
+                        if let Some(group) = group {
+                            self.invalidate_draw_commands();
+                            self.send_response(WcpResponse::add_group { id: group.into() });
+                        } else {
+                            self.send_error(
+                                "add_group",
+                                vec![name.clone()],
+                                "None of the items is displayed",
+                            );
+                        }
+                    }
+                    WcpCommand::set_variable_groups { scope, groups } => {
+                        if groups.is_empty() {
+                            self.variable_groups.remove(scope);
+                        } else {
+                            self.variable_groups.insert(scope.clone(), groups.clone());
+                        }
+                        self.send_response(WcpResponse::ack);
+                    }
                     WcpCommand::remove_items { ids } => {
                         let Some(_) = self.user.waves.as_mut() else {
                             self.send_error("remove_items", vec![], "No waveform loaded");
@@ -364,9 +402,24 @@ impl SystemState {
                     if commands.iter().any(|s| s == "add_loads") {
                         self.wcp_client_capabilities.add_loads = true;
                     }
+                    if commands.iter().any(|s| s == "goto_group_declaration") {
+                        self.wcp_client_capabilities.goto_group_declaration = true;
+                    }
+                    if commands.iter().any(|s| s == "show_connections") {
+                        self.wcp_client_capabilities.show_connections = true;
+                    }
+                    if commands.iter().any(|s| s == "scope_selected") {
+                        self.wcp_client_capabilities.scope_selected = true;
+                    }
+                    if commands.iter().any(|s| s == "add_variable_group") {
+                        self.wcp_client_capabilities.add_variable_group = true;
+                    }
                     self.wcp_greeted_signal.store(true, Ordering::Relaxed);
                     self.wcp_greeted_signal.store(true, Ordering::Relaxed);
                     self.send_greeting();
+                    // A new client knows nothing of the groups of the last one.
+                    self.variable_groups.clear();
+                    self.notify_scope_selected();
                 } else {
                     self.send_error(
                         "greeting",
@@ -396,6 +449,8 @@ impl SystemState {
             "zoom_to_fit",
             "add_markers",
             "set_viewport_range_to",
+            "add_group",
+            "set_variable_groups",
         ]
         .into_iter()
         .map(str::to_string)

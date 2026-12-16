@@ -666,6 +666,62 @@ impl WaveData {
         )
     }
 
+    /// Puts `items` into a new group called `name`, placed where the first
+    /// of them is, and returns the group's reference. Items that are groups
+    /// keep their contents. Returns `None` if none of the items is displayed,
+    /// or if one of them is inside another one of them.
+    pub fn group_items(
+        &mut self,
+        name: String,
+        items: &[DisplayedItemRef],
+    ) -> Option<DisplayedItemRef> {
+        let first = self
+            .items_tree
+            .iter()
+            .position(|node| items.contains(&node.item_ref))?;
+        let level = self.items_tree.get(ItemIndex(first))?.level;
+        // Unlike interactive grouping, do not focus the new group: items added
+        // later go next to the focused item, and a focused unfolded group
+        // would receive them as children.
+        let group_ref = self.insert_item(
+            DisplayedItem::Group(DisplayedGroup {
+                name,
+                color: None,
+                background_color: None,
+                content: vec![],
+                is_open: false,
+            }),
+            Some(TargetPosition {
+                before: ItemIndex(first),
+                level,
+            }),
+            false,
+        );
+        let item_idxs = self
+            .items_tree
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, node)| items.contains(&node.item_ref).then_some(ItemIndex(idx)))
+            .collect::<Vec<_>>();
+        if let Err(e) = self.items_tree.move_items(
+            item_idxs,
+            TargetPosition {
+                before: ItemIndex(first + 1),
+                level: level.saturating_add(1),
+            },
+        ) {
+            warn!("failed to move items into group: {e:?}");
+            self.items_tree.remove_recursive(ItemIndex(first));
+            self.displayed_items.remove(&group_ref);
+            return None;
+        }
+        // The focused item may have moved into the group; clear the focus so
+        // that items added next are appended at the top level instead of
+        // landing inside whatever group now sits at the focused position.
+        self.focused_item = None;
+        Some(group_ref)
+    }
+
     pub fn select_annotation(&mut self, id: Option<Id>) {
         self.selected_annotation = id;
     }

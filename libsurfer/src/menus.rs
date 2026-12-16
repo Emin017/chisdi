@@ -697,6 +697,47 @@ impl SystemState {
                         block_on(ch.send(WcpSCMessage::event(WcpEvent::add_loads { variable })))
                     });
                 }
+                if self.wcp_client_capabilities.show_connections
+                    && ui.button("Show connections").clicked()
+                {
+                    let variable = Some(variable.variable_ref.full_path_string_no_index());
+                    let id = surfer_wcp::DisplayedItemRef(clicked_item_ref.0);
+                    self.channels.wcp_s2c_sender.as_ref().map(|ch| {
+                        block_on(ch.send(WcpSCMessage::event(WcpEvent::show_connections {
+                            id,
+                            variable,
+                        })))
+                    });
+                }
+            }
+        }
+
+        if let DisplayedItem::Group(group) = clicked_item
+            && self.wcp_greeted_signal.load(Ordering::Relaxed)
+        {
+            let id = surfer_wcp::DisplayedItemRef(clicked_item_ref.0);
+            if self.wcp_client_capabilities.goto_group_declaration
+                && ui.button("Go to declaration").clicked()
+            {
+                let name = group.name.clone();
+                self.channels.wcp_s2c_sender.as_ref().map(|ch| {
+                    block_on(
+                        ch.send(WcpSCMessage::event(WcpEvent::goto_group_declaration {
+                            id,
+                            name,
+                        })),
+                    )
+                });
+            }
+            if self.wcp_client_capabilities.show_connections
+                && ui.button("Show connections").clicked()
+            {
+                self.channels.wcp_s2c_sender.as_ref().map(|ch| {
+                    block_on(ch.send(WcpSCMessage::event(WcpEvent::show_connections {
+                        id,
+                        variable: None,
+                    })))
+                });
             }
         }
 
