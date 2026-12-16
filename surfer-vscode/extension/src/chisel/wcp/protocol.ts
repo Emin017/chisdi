@@ -16,6 +16,7 @@ export type WcpEventName =
   | 'show_connections'
   | 'scope_selected'
   | 'add_variable_group'
+  | 'show_driver'
 
 export type WcpEvent =
   | { type: 'event'; event: 'waveforms_loaded'; source: string }
@@ -28,6 +29,8 @@ export type WcpEvent =
   | { type: 'event'; event: 'scope_selected'; scope: string }
   /** A group in the variable list was clicked. */
   | { type: 'event'; event: 'add_variable_group'; scope: string; group: string }
+  /** "Show driver" on a variable; `timestamp` is the cursor time. */
+  | { type: 'event'; event: 'show_driver'; variable: string; timestamp: number }
 
 export interface WcpGreeting {
   type: 'greeting'
@@ -66,11 +69,21 @@ export type WcpCommand =
   /** Fork extension: show a scope's variables as groups in the variable list. */
   | { command: 'set_variable_groups'; scope: string; groups: WcpVariableGroup[] }
   | { command: 'get_item_list' }
+  /** Fork extension: values at a time, without adding the variables. */
+  | { command: 'get_values'; variables: string[]; timestamp: number | string }
   | { command: 'get_item_info'; ids: number[] }
   | { command: 'reload' }
   | { command: 'load'; source: string }
   | { command: 'clear' }
   | { command: 'zoom_to_fit'; viewport_idx: number }
+
+/** One entry of a `get_values` reply: bits (most significant first) and the
+ *  time the variable took that value; `since` is absent, and `value` empty,
+ *  when it has no value yet. */
+export interface WcpValueAt {
+  value: string
+  since?: number
+}
 
 /** One entry of a `get_item_info` reply; `path` is a fork extension. */
 export interface WcpItemInfo {

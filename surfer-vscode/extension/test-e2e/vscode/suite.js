@@ -248,5 +248,46 @@ exports.run = async function () {
   const loads = await addedBy('add_loads', 'TOP.FangShanTestBench.dut.exu.res')
   assert.deepStrictEqual(loads, ['output_bits_result'])
   log(`add_loads exu.res -> ${loads.join(', ')}`)
+
+  // Show driver: the statement driving a signal at the cursor time, decided
+  // by circt-verilog-lsp-server with the values Surfer reports.
+  if (source === 'circt-verilog-lsp-server') {
+    const DUT = 'TOP.FangShanTestBench.dut'
+    const showDriver = async (variable, timestamp) => {
+      const before = chisel.lastShowDriver
+      chisel.onEvent(session, { type: 'event', event: 'show_driver', variable, timestamp })
+      const r = await until(`show_driver ${variable} @ ${timestamp}`, () => chisel.lastShowDriver !== before && chisel.lastShowDriver, 20000)
+      assert.equal(r.kind, 'active', JSON.stringify(r, (_, v) => (typeof v === 'bigint' ? `${v}` : v)))
+      const step = r.steps[r.steps.length - 1]
+      log(`show_driver ${variable} @ ${timestamp} -> ${path.basename(step.file)}:${step.line} {${step.decisions.join(', ')}} reads [${step.reads.join(', ')}]`)
+      return step
+    }
+    const editorAtSv = (file, line) =>
+      until(`editor at ${file}:${line}`, () => {
+        const e = vscode.window.activeTextEditor
+        return e && e.document.uri.fsPath.endsWith(file) && e.selection.active.line === line - 1 ? e : undefined
+      }, 10000)
+
+    // A register in reset, decided before the clock edge. FangShan.scala is
+    // not among the fixtures, so the Verilog statement opens instead.
+    let step = await showDriver(`${DUT}.pc`, 2)
+    assert.deepStrictEqual(step.decisions, ['reset = 1'])
+    assert.equal(step.edge.time, 1n)
+    await editorAtSv('FangShan.sv', 72)
+    step = await showDriver(`${DUT}.pc`, 40)
+    assert.deepStrictEqual([step.decisions, step.reads, step.edge.time], [['reset = 0'], ['dnpc'], 19n])
+    await editorAtSv('FangShan.sv', 74)
+    // The condition is an untraced wire fed by a child's output port.
+    step = await showDriver(`${DUT}.dnpc`, 1)
+    assert.deepStrictEqual([step.decisions, step.reads], [['_exu_output_bits_update = 0'], ['snpc']])
+    step = await showDriver(`${DUT}.dnpc`, 11)
+    assert.deepStrictEqual([step.decisions, step.reads], [['_exu_output_bits_update = 1'], ['pc']])
+    // Several Scala locations on the statement: a quick pick, best first.
+    step = await showDriver(`${ALU}.sumRes`, 40)
+    assert.deepStrictEqual([step.decisions, step.reads], [['input_isAdd = 1'], ['sum']])
+    await sleep(1500)
+    await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem')
+    await editorAt(31)
+  }
   log('ALL OK')
 }

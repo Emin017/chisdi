@@ -14,7 +14,7 @@ import * as path from 'path'
 import { FirrtlLocations } from './firrtl/firrtlLocations'
 import { FlatInstance, HglddIndex, WaveformResolution } from './hgldd/index'
 import { findSvDeclaration } from './hgldd/svsource'
-import { LocationRole, svLocationsOf, svSignalsAt } from './hgldd/svLocations'
+import { LocationRole, statementSources, svLocationsOf, svSignalsAt } from './hgldd/svLocations'
 import { HglddModule, SourceRange } from './hgldd/types'
 import { ModuleNets, parseModuleNets } from './connectivity/svConnectivity'
 import { SourceResolver } from './sourceResolver'
@@ -247,6 +247,20 @@ export class SourceLocator {
       }
     }
     return sortSignals(out)
+  }
+
+  /** The locations in the user's code of the Verilog statement starting at
+   *  `line` of `svFile`, from its location comments. */
+  async statementLocations(svFile: string, line: number, role: CandidateRole, label?: string): Promise<Candidate[]> {
+    const text = await this.readFile(svFile).catch(() => undefined)
+    if (text === undefined) {
+      return []
+    }
+    const found = statementSources(text.split(/\r?\n/), line).flatMap((r) => {
+      const c = this.precise(r, role, label)
+      return c ? [c] : []
+    })
+    return dedupe(found)
   }
 
   /** A candidate if `range` is in the user's code and not a module line. */

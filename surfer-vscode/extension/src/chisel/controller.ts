@@ -7,7 +7,8 @@ import { loadHgldd } from './hgldd/load'
 import { HglddModule, SourceRange } from './hgldd/types'
 import { BridgeCommand, wcpBridgeScript } from './bridgeScript'
 import { ConnectivityProvider, HierarchyConnectivity, SvConnectivity } from './connectivity/svConnectivity'
-import { VerilogLspClient } from './connectivity/verilogLsp'
+import { DriverQuery, VerilogLspClient } from './connectivity/verilogLsp'
+import { ActiveDriver, DriverResult, DriverStep, ValueSource } from './connectivity/activeDriver'
 import { SourceResolver } from './sourceResolver'
 import { Candidate, LineSignals, SourceLocator } from './sourceLocations'
 import { FirrtlLocations, parseFirrtl } from './firrtl/firrtlLocations'
@@ -38,6 +39,10 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
   private activeSession?: WaveSession
   private indexPromise?: Promise<HglddIndex | undefined>
   private connectivity?: { index: HglddIndex; provider: Promise<ConnectivityProvider>; client?: VerilogLspClient }
+  /** Driver queries of the current server, whose replies it caches. */
+  private driverQuery?: { client: VerilogLspClient; query: DriverQuery }
+  /** The last "Show driver" result, for tests and diagnostics. */
+  lastShowDriver?: DriverResult
   private resolver?: SourceResolver
   private locator?: { index: HglddIndex; locator: Promise<SourceLocator> }
   private scala?: { index: HglddIndex; sources: Promise<ScalaSources> }
@@ -139,6 +144,8 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
       this.gotoGroupDeclaration(session, e.id, e.name).catch((err) => this.fail(`Go to declaration of ${e.name}`, err))
     } else if (e.event === 'show_connections') {
       this.showConnections(session, e.id, e.variable).catch((err) => this.fail('Show connections', err))
+    } else if (e.event === 'show_driver') {
+      this.showDriver(session, e.variable, BigInt(Math.trunc(e.timestamp))).catch((err) => this.fail(`Show driver of ${e.variable}`, err))
     } else if (e.event === 'scope_selected') {
       this.sendVariableGroups(session, e.scope).catch((err) => this.fail(`Bundles of ${e.scope}`, err))
     } else if (e.event === 'add_variable_group') {
@@ -518,6 +525,94 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
     }
     const ids = await session.addItems(items)
     vscode.window.setStatusBarMessage(`Surfer: added ${ids.length} of ${items.length} ${dir} of ${res.signal}`, 8000)
+  }
+
+  /** "Show driver": the statement driving `variable` at `time`, from the
+   *  server's view of the design and the waveform's values. */
+  private async showDriver(session: WaveSession, variable: string, time: bigint): Promise<void> {
+    const index = await this.getIndex()
+    if (!index) {
+      return
+    }
+    const res = index.resolveWaveformPath(variable, this.configuredRootScope())
+    if (!res) {
+      void vscode.window.showInformationMessage(`Surfer: no Chisel debug info for ${variable}`)
+      return
+    }
+    if (res.instancePath.length > 0) {
+      session.learnedRootScope = res.rootScope
+    }
+    await this.getConnectivity(index)
+    const client = this.connectivity?.client
+    if (!client?.supportsSignalDrivers) {
+      void vscode.window.showInformationMessage(
+        'Surfer: "Show driver" needs circt-verilog-lsp-server with circt/signalDrivers (set surfer.chisel.verilogLspPath). "Add drivers" lists all drivers.'
+      )
+      return
+    }
+    if (!(await session.canGetValues())) {
+      void vscode.window.showInformationMessage('Surfer: this Surfer cannot report signal values (get_values)')
+      return
+    }
+    if (this.driverQuery?.client !== client) {
+      this.driverQuery = { client, query: client.driverQuery((m) => this.svFileOf(m)) }
+    }
+    const source: ValueSource = async (refs, t) => {
+      const values = await session.getValues(
+        refs.map((r) => waveformPath(res.rootScope, r.instancePath, r.signal)),
+        t
+      )
+      return values.map((v) => (v && v.value ? { bits: v.value, since: v.since === undefined ? undefined : BigInt(v.since) } : undefined))
+    }
+    const name = (s: { instancePath: string[]; signal: string }) => [...s.instancePath, s.signal].join('.')
+    const result = await new ActiveDriver(index, this.driverQuery.query, source).trace(
+      res.root,
+      { instancePath: res.instancePath, signal: res.signal },
+      time
+    )
+    this.lastShowDriver = result
+    for (const s of result.steps) {
+      this.log(
+        `show driver of ${variable} @ ${time}: ${name(s.at)} <- ${path.basename(s.file)}:${s.line} (${s.kind}, t=${s.time}${
+          s.edge ? `, ${s.edge.edge} ${s.edge.signal} @ ${s.edge.time}` : ''
+        }) {${s.decisions.join(', ')}} reads [${s.reads.join(', ')}]`
+      )
+    }
+    if (result.kind === 'none') {
+      void vscode.window.showInformationMessage(`Surfer: ${result.reason}`)
+      return
+    }
+    const locator = await this.getLocator(index)
+    if (result.kind === 'ambiguous') {
+      this.log(`show driver of ${variable} @ ${time}: ${result.reason}`)
+      const candidates: Candidate[] = []
+      for (const c of result.candidates) {
+        candidates.push(...(await locator.statementLocations(c.file, c.line, 'driven', name(c.at))))
+      }
+      void vscode.window.showInformationMessage(`Surfer: cannot tell the active driver of ${res.signal}: ${result.reason}`)
+      if (candidates.length > 0) {
+        const target = await this.pickCandidate(res.signal, candidates, `${res.signal} @ ${time}: possible drivers`)
+        if (target) {
+          await this.reveal(target.file, target.range)
+        }
+      }
+      return
+    }
+    const step: DriverStep = result.steps[result.steps.length - 1]
+    const summary = `${name(step.at)} <- ${step.reads.join(', ') || 'constant'}${step.edge ? ` @ ${step.edge.edge} ${step.edge.signal} ${step.edge.time}` : ''}${
+      step.decisions.length > 0 ? ` (${step.decisions.join(', ')})` : ''
+    }`
+    vscode.window.setStatusBarMessage(`Surfer: ${summary}${result.note ? `; ${result.note}` : ''}`, 15000)
+    const scala = await locator.statementLocations(step.file, step.line, 'driven', summary)
+    if (scala.length === 0) {
+      // Only generated or library code: show the Verilog statement itself.
+      await this.reveal(step.file, { file: step.file, beginLine: step.line })
+      return
+    }
+    const target = scala.length === 1 ? scala[0] : await this.pickCandidate(res.signal, scala, `${summary}: source locations`)
+    if (target) {
+      await this.reveal(target.file, target.range)
+    }
   }
 
   /** Connectivity from circt-verilog-lsp-server when

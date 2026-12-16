@@ -1,6 +1,6 @@
 import * as vscode from 'vscode'
 import { WcpClient } from './wcp/client'
-import { WcpEvent, WcpEventName, WcpItemInfo, WcpVariableGroup } from './wcp/protocol'
+import { WcpEvent, WcpEventName, WcpItemInfo, WcpValueAt, WcpVariableGroup } from './wcp/protocol'
 import { WcpTransport } from './wcp/transport'
 import { GroupInfo } from './grouping'
 
@@ -17,6 +17,7 @@ export const HANDLED_EVENTS: WcpEventName[] = [
   'show_connections',
   'scope_selected',
   'add_variable_group',
+  'show_driver',
 ]
 
 export interface SessionHost {
@@ -94,6 +95,23 @@ export class WaveSession implements vscode.Disposable {
   async canGroupVariables(): Promise<boolean> {
     await this.ready
     return this.client.serverCommands?.includes('set_variable_groups') ?? false
+  }
+
+  /** Whether Surfer can report values at a time (`get_values`). */
+  async canGetValues(): Promise<boolean> {
+    await this.ready
+    return this.client.serverCommands?.includes('get_values') ?? false
+  }
+
+  /** Values of variables (full waveform paths) at `time`; null for
+   *  variables the waveform lacks. */
+  async getValues(variables: string[], time: bigint): Promise<(WcpValueAt | null)[]> {
+    await this.ready
+    if (variables.length === 0) {
+      return []
+    }
+    const r = await this.client.send({ command: 'get_values', variables, timestamp: Number(time) })
+    return Array.isArray(r.values) ? (r.values as (WcpValueAt | null)[]) : variables.map(() => null)
   }
 
   /** Shows the variables of `scope` as these groups in the variable list. */

@@ -25,6 +25,7 @@ Chisel sources:
 | Right-click a bundle group in Surfer → **Go to declaration** | The bundle's field declaration (`val input = Flipped(new ALUInputBundle(...))`) and its Bundle class |
 | Right-click a bundle group or a signal → **Show connections** | A list of every place the bundle's fields (or the signal) are connected, assigned and read; pick one to jump there |
 | Right-click a signal in Surfer → **Add drivers** / **Add loads** | The signals feeding it, or fed by it, are added (across module boundaries) |
+| Place the cursor, then right-click a signal in Surfer → **Show driver** | The code driving it *at the cursor time* opens: the branch that ran, the mux input that was selected (needs the [CIRCT Verilog language server](#optional-the-circt-verilog-language-server)) |
 
 Waveforms can be shown inside VS Code (the default Surfer editor) or in the
 native Surfer application.
@@ -104,13 +105,22 @@ been tested on the `fangshan` design (Chisel → firtool → Verilator → FST).
     This relies on firtool's regular output format.
   - **`circt-verilog-lsp-server` (optional):** a CIRCT language server with a
     `circt/moduleConnectivity` request that elaborates the Verilog with slang.
-    It needs a CIRCT build with the changes on the `verilog-lsp-connectivity`
-    branch (see [Optional: the CIRCT Verilog language server](#optional-the-circt-verilog-language-server)).
+    It needs a CIRCT build with the changes on the
+    [`verilog-lsp-connectivity` branch of the CIRCT fork](https://github.com/Emin017/circt/tree/verilog-lsp-connectivity)
+    (see [Optional: the CIRCT Verilog language server](#optional-the-circt-verilog-language-server)).
 
   Either way, the extension follows signals through ports into parent and child
   instances. It also looks through firtool's `_`-prefixed temporaries, which
   simulators usually don't trace. On fangshan the two sources give identical
   answers.
+- **The active driver at the cursor.** Only the language server can answer
+  this. Its `circt/signalDrivers` request returns the statements driving a
+  signal and the names whose values decide between them. Surfer supplies those
+  values at the cursor time, through a `get_values` WCP command added in this
+  fork. The server then evaluates the `if`/`case` conditions and `?:` operators
+  with slang's own evaluator, computing untraced temporaries from their
+  definitions. The extension handles time: a register is decided with the
+  values just before the clock edge that assigned it.
 
 ---
 
@@ -248,7 +258,7 @@ Put this in your project's `.vscode/settings.json`, adjusted to your paths:
 | `surfer.chisel.sourceRoots` | `[]` | Extra directories holding your sources. The workspace folders are always included. |
 | `surfer.chisel.pathMappings` | `{}` | Prefix rewrites for source and Verilog paths in the debug info, e.g. `{"/build": "/home/me/proj"}`. The longest matching prefix wins. |
 | `surfer.chisel.rootScope` | `""` | Waveform scope of the design top, e.g. `TOP.FangShanTestBench` or `TOP.tb.dut`. |
-| `surfer.chisel.verilogLspPath` | `""` | `circt-verilog-lsp-server` to use for drivers/loads. When empty or unsupported, the built-in reader is used. |
+| `surfer.chisel.verilogLspPath` | `""` | `circt-verilog-lsp-server` to use for **Show driver** and drivers/loads. When empty or unsupported, drivers/loads use the built-in reader and **Show driver** is unavailable. |
 | `surfer.chisel.verilogCommandFile` | `""` | Filelist for that server. Defaults to `filelist.f` next to the top module's Verilog. |
 | `surfer.chisel.surferPath` | `"surfer"` | Native Surfer executable. |
 
@@ -360,6 +370,31 @@ Right-click a signal in Surfer → **Add drivers** or **Add loads**. The
 **Surfer Chisel Debug** output channel lists each result with the Verilog line
 it came from.
 
+#### Show driver
+
+Place the cursor in the waveform, then right-click a signal → **Show driver**.
+The entry is greyed out without a cursor. The code that drives the signal at
+that time opens, and the status bar summarizes why, e.g.
+`pc <- dnpc @ posedge clock 19 (reset = 0)`.
+
+- **Registers** are decided with the values just before the last clock edge at
+  or before the cursor. If no assignment ran at that edge, the register kept its
+  value, so the edge where the value last changed is used instead.
+- **Muxes:** the operand the `?:` conditions select is reported. When it is a
+  firtool temporary (`_GEN`, `_T_3`), the trace continues to that temporary's
+  driver; it stops at the first named signal. Run **Show driver** again on that
+  signal to go one step further.
+- **Ports** are followed into the child or up to the parent's connection.
+- **Unknown values:** if a condition is x, or its signal is not in the
+  waveform and cannot be computed, a list of the possible drivers appears
+  instead.
+- **Several Scala locations:** firtool often merges several Scala locations
+  onto one Verilog statement, so the mux arms cannot always be told apart in
+  Scala. A list appears when there are several. If the statement only points
+  into library code, the Verilog statement itself opens.
+- **Details:** each step of the trace, with its values, is logged in the
+  **Surfer Chisel Debug** output channel.
+
 #### Native Surfer
 
 Right-click a waveform file in the Explorer → **Open Waveform in Native Surfer
@@ -370,12 +405,13 @@ same way.
 
 ### Optional: the CIRCT Verilog language server
 
-This is only needed if you want drivers/loads to come from slang's elaboration
-rather than the built-in reader. Released CIRCT does not have the
-`circt/moduleConnectivity` request yet; build it from the
-`verilog-lsp-connectivity` branch of `circt/`:
+**Show driver** needs this server. Drivers/loads can also use it instead of
+the built-in reader. Released CIRCT does not have the
+`circt/moduleConnectivity` and `circt/signalDrivers` requests yet; build it
+from the [`verilog-lsp-connectivity` branch of the CIRCT fork](https://github.com/Emin017/circt/tree/verilog-lsp-connectivity):
 
 ```sh
+git clone -b verilog-lsp-connectivity https://github.com/Emin017/circt.git
 cd circt
 git submodule update --init --depth 1 llvm
 cmake -G Ninja llvm/llvm -B build \
