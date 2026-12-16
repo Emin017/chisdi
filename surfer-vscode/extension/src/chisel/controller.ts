@@ -281,13 +281,15 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
     )
   }
 
-  /** Where the waveform scope `scope` sits in the design. */
+  /** Where the waveform scope `scope` sits in the design.  A scope is only
+   *  a weak hint for the simulator prefix (selecting `TOP` above the design
+   *  resolves to the design's top module with a one-scope prefix), so unlike
+   *  a signal path it does not teach the session its root scope. */
   private placeScope(index: HglddIndex, session: WaveSession, scope: string): Placement | undefined {
     const res = index.resolveWaveformPath(`${scope}.x`, this.configuredRootScope() ?? session.learnedRootScope)
     if (!res) {
       return undefined
     }
-    session.learnedRootScope = res.rootScope
     return { root: res.root, rootScope: res.rootScope, instancePath: res.instancePath, module: res.module }
   }
 
