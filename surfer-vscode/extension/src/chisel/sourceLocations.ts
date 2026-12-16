@@ -87,7 +87,7 @@ export class SourceLocator {
     if (declared.length === 0) {
       // Signals without an HGLDD variable, such as ports whose debug
       // variable points at a renamed copy: the declaration's comment.
-      const symbols = await this.verilog.symbols(module)
+      const symbols = await this.verilog.symbols(module, [signal])
       const decl = symbols && [...symbols.ports, ...symbols.declarations].find((d) => d.name === signal)
       declared.push(...this.sourceCandidates(decl?.sources ?? [], 'declared', signal))
     }
@@ -177,12 +177,13 @@ export class SourceLocator {
 
   /** Ports of a module, from its Verilog. */
   async portsOf(module: HglddModule): Promise<Set<string>> {
-    return new Set((await this.verilog.symbols(module))?.ports.map((p) => p.name) ?? [])
+    return new Set((await this.verilog.symbols(module, []))?.ports.map((p) => p.name) ?? [])
   }
 
-  /** Names a module's Verilog declares, ports included. */
-  private async declaredIn(module: HglddModule): Promise<Set<string>> {
-    const symbols = await this.verilog.symbols(module)
+  /** The names a module's Verilog declares among `name` and the names
+   *  firtool made from it, ports included. */
+  private async declaredLike(module: HglddModule, name: string): Promise<Set<string>> {
+    const symbols = await this.verilog.symbols(module, [name])
     return new Set(symbols ? [...symbols.ports, ...symbols.declarations].map((d) => d.name) : [])
   }
 
@@ -217,7 +218,7 @@ export class SourceLocator {
             push(module, child.hdlPath, hit.signal, hit.role)
           }
         } else {
-          const name = verilogName(await this.declaredIn(module), hit.signal)
+          const name = verilogName(await this.declaredLike(module, hit.signal), hit.signal)
           if (name) {
             push(module, [], name, hit.role)
           }

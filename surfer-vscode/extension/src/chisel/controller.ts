@@ -46,13 +46,11 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
   private readonly sessions = new Set<WaveSession>()
   private activeSession?: WaveSession
   private indexPromise?: Promise<HglddIndex | undefined>
-  /** The language servers for the current debug info.  A client is recorded
-   *  as soon as it starts, so that a reload during startup still disposes it. */
+  /** The language servers for the current debug info. */
   private servers?: {
     index: HglddIndex
     verilog: Promise<VerilogLspClient | undefined>
     firrtl: Promise<FirrtlLspClient | undefined>
-    started: { verilog?: VerilogLspClient; firrtl?: FirrtlLspClient }
   }
   private connectivity?: { client: VerilogLspClient; provider: ConnectivityProvider }
   /** Driver queries of the current server, whose replies it caches. */
@@ -641,16 +639,13 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
   private getServers(index: HglddIndex) {
     if (this.servers?.index !== index) {
       this.dropServers()
-      const started: { verilog?: VerilogLspClient; firrtl?: FirrtlLspClient } = {}
-      const verilog = this.startVerilogServer(index).then(
-        (client) => (started.verilog = client),
-        (err) => this.serverMissing(`circt-verilog-lsp-server: ${err instanceof Error ? err.message : err}`)
+      const verilog = this.startVerilogServer(index).catch((err) =>
+        this.serverMissing(`circt-verilog-lsp-server: ${err instanceof Error ? err.message : err}`)
       )
-      const firrtl = this.startFirrtlServer().then(
-        (client) => (started.firrtl = client),
-        (err) => this.serverMissing(`circt-firrtl-lsp-server: ${err instanceof Error ? err.message : err}`)
+      const firrtl = this.startFirrtlServer().catch((err) =>
+        this.serverMissing(`circt-firrtl-lsp-server: ${err instanceof Error ? err.message : err}`)
       )
-      this.servers = { index, verilog, firrtl, started }
+      this.servers = { index, verilog, firrtl }
     }
     return this.servers
   }
@@ -733,12 +728,9 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
 
   private dropServers() {
     if (this.servers) {
-      const { started, verilog, firrtl } = this.servers
-      started.verilog?.dispose()
-      started.firrtl?.dispose()
       // Servers still starting are stopped once they have.
-      void verilog.then((c) => c?.dispose())
-      void firrtl.then((c) => c?.dispose())
+      void this.servers.verilog.then((c) => c?.dispose())
+      void this.servers.firrtl.then((c) => c?.dispose())
     }
     this.servers = undefined
     this.connectivity = undefined
@@ -1015,16 +1007,34 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
 
   private getIndex(): Promise<HglddIndex | undefined> {
     if (!this.indexPromise) {
-      this.indexPromise = this.loadIndex().then(async (index) => {
-        // Bundle and variable names need the words firtool renamed.
-        const client = index && (await this.getVerilogServer(index))
-        if (index && client) {
-          index.reservedWords = client.reservedWords
-        }
-        return index
-      })
+      const promise = this.loadIndex()
+      this.indexPromise = promise
+      void promise.then((index) => index && this.learnReservedWords(index, promise))
     }
     return this.indexPromise
+  }
+
+  /** Bundle and variable names need the words firtool renamed, which
+   *  circt-verilog-lsp-server reports.  Nothing waits for it: names are shown
+   *  as written until it is up, then the variable lists are redrawn. */
+  private async learnReservedWords(index: HglddIndex, promise: Promise<HglddIndex | undefined>) {
+    if (!vscode.workspace.getConfiguration(CONFIG).get<string>('verilogLspPath', '').trim()) {
+      return // the features that need the server say so when used
+    }
+    const client = await this.getVerilogServer(index)
+    if (client && this.indexPromise === promise) {
+      index.reservedWords = client.reservedWords
+      this.refreshVariableGroups()
+    }
+  }
+
+  /** Redraws the bundles in the variable lists of all sessions. */
+  private refreshVariableGroups() {
+    for (const session of this.sessions) {
+      for (const scope of [...session.groupScopes]) {
+        this.sendVariableGroups(session, scope).catch((err) => this.fail(`Bundles of ${scope}`, err))
+      }
+    }
   }
 
   private async loadIndex(): Promise<HglddIndex | undefined> {
@@ -1063,11 +1073,7 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
     this.dropServers()
     this.watchDebugInfo()
     // Variable lists show bundles of the debug info that was just dropped.
-    for (const session of this.sessions) {
-      for (const scope of [...session.groupScopes]) {
-        this.sendVariableGroups(session, scope).catch((err) => this.fail(`Bundles of ${scope}`, err))
-      }
-    }
+    this.refreshVariableGroups()
     if (notify) {
       void this.getIndex().then((i) => i && vscode.window.setStatusBarMessage('Surfer: Chisel debug info reloaded', 3000))
     }

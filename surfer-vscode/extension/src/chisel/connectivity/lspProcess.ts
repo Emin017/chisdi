@@ -26,6 +26,7 @@ export class LspProcess {
     { resolve: (v: unknown) => void; reject: (e: Error) => void }
   >()
   private exited = false
+  private disposed = false
   private stderrTail = ''
   private readonly proc: ChildProcess
 
@@ -35,6 +36,9 @@ export class LspProcess {
       stdio: ['pipe', 'pipe', 'pipe'],
     })
     this.proc.stdout!.on('data', (d: Buffer) => this.onData(d))
+    // Writing to a server that has just exited fails with EPIPE; the exit
+    // itself is reported to the pending requests below.
+    this.proc.stdin!.on('error', () => undefined)
     this.proc.stderr!.on('data', (d: Buffer) => {
       this.stderrTail = (this.stderrTail + d.toString()).slice(-4000)
     })
@@ -71,7 +75,9 @@ export class LspProcess {
   }
 
   notify(method: string, params: unknown): void {
-    this.write({ jsonrpc: '2.0', method, params })
+    if (!this.exited) {
+      this.write({ jsonrpc: '2.0', method, params })
+    }
   }
 
   request(method: string, params: unknown): Promise<unknown> {
@@ -98,7 +104,12 @@ export class LspProcess {
     })
   }
 
+  /** Stops the server; later calls do nothing. */
   dispose(): void {
+    if (this.disposed) {
+      return
+    }
+    this.disposed = true
     if (!this.exited) {
       this.notify('exit', null)
       this.proc.kill()

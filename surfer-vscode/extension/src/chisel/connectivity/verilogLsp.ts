@@ -182,8 +182,9 @@ export interface LspSignalAt {
 
 /** Source locations of the design's Verilog. */
 export interface VerilogSources {
-  /** Ports and declarations of a module. */
-  symbols(module: HglddModule): Promise<LspModuleSymbols | undefined>
+  /** Ports of a module, and its declarations of `names` and of the names
+   *  firtool made from them (`name_<n>`). */
+  symbols(module: HglddModule, names: string[]): Promise<LspModuleSymbols | undefined>
   /** Where `signal` of `module` is driven, read or connected; with
    *  `instance`, the connection of that child's port `signal`. */
   uses(module: HglddModule, signal: string, instance?: string): Promise<LspUse[]>
@@ -274,10 +275,11 @@ export class VerilogLspClient {
     return (r ?? undefined) as LspPortConnection | undefined
   }
 
-  /** Ports and declarations of `moduleName`, defined in `svFile`. */
-  async moduleSymbols(svFile: string, moduleName: string): Promise<LspModuleSymbols | undefined> {
+  /** Ports of `moduleName`, defined in `svFile`, and its declarations: of
+   *  `names` and the names firtool made from them, or all of them. */
+  async moduleSymbols(svFile: string, moduleName: string, names?: string[]): Promise<LspModuleSymbols | undefined> {
     const uri = await this.open(svFile)
-    const r = await this.request('circt/moduleSymbols', { textDocument: { uri }, module: moduleName })
+    const r = await this.request('circt/moduleSymbols', { textDocument: { uri }, module: moduleName, names })
     return (r ?? undefined) as LspModuleSymbols | undefined
   }
 
@@ -328,9 +330,11 @@ export class VerilogLspClient {
   verilogSources(modules: () => Iterable<HglddModule>, svFileOf: (module: HglddModule) => string | undefined): VerilogSources {
     const cached = cache()
     return {
-      symbols: (module) => {
+      symbols: (module, names) => {
         const file = svFileOf(module)
-        return file ? cached(`s\0${module.moduleName}`, () => this.moduleSymbols(file, module.moduleName)) : Promise.resolve(undefined)
+        return file
+          ? cached(`s\0${module.moduleName}\0${names.join('\0')}`, () => this.moduleSymbols(file, module.moduleName, names))
+          : Promise.resolve(undefined)
       },
       uses: async (module, signal, instance) => {
         const file = svFileOf(module)

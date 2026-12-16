@@ -135,7 +135,7 @@ describe('BundleGrouper', { skip: needsFangshan || (!VERILOG_SERVER && 'set CIRC
     const server = await verilogServer([...index.modules.values()].map(sv))
     stop = server.dispose
     const ports = async (m: HglddModule) =>
-      new Set((await server.client.moduleSymbols(sv(m), m.moduleName))?.ports.map((p) => p.name) ?? [])
+      new Set((await server.client.moduleSymbols(sv(m), m.moduleName, []))?.ports.map((p) => p.name) ?? [])
     grouper = new BundleGrouper(index, ports, (id, info) => registered.set(id, info))
     at = {
       root: index.modules.get('FangShanTestBench')!,
