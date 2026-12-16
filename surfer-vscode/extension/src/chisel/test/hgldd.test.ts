@@ -7,7 +7,7 @@ import { loadHgldd } from '../hgldd/load'
 import { HglddIndex, waveformPath } from '../hgldd/index'
 import { findSvDeclaration, parseLocationComment } from '../hgldd/svsource'
 
-const FIXTURES = path.resolve(__dirname, '../../../test-fixtures/chisel')
+import { FIXTURES, FANGSHAN_FIXTURES, needsFangshan } from './fixtures'
 
 describe('small design (Top instantiates Adder as add0)', () => {
   let index: HglddIndex
@@ -151,10 +151,10 @@ describe('Verilog declaration fallback', () => {
   })
 })
 
-describe('fangshan (real Chisel output, Verilator paths)', () => {
+describe('fangshan (real Chisel output, Verilator paths)', { skip: needsFangshan }, () => {
   let index: HglddIndex
   before(async () => {
-    const r = await loadHgldd([path.join(FIXTURES, 'fangshan')])
+    const r = await loadHgldd([path.join(FANGSHAN_FIXTURES, 'fangshan')])
     assert.deepEqual(r.errors, [])
     index = r.index
   })

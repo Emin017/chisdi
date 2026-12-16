@@ -10,8 +10,9 @@ import { BundleGrouper, GroupInfo, Placement, bundleTitle, portName } from '../g
 import { parseModuleNets } from '../connectivity/svConnectivity'
 import { ScalaSources } from '../scalaBundles'
 
-const FIXTURES = path.resolve(__dirname, '../../../test-fixtures/chisel')
-const SRC = path.join(FIXTURES, 'fangshan-src/fangshan/src')
+import { FIXTURES, FANGSHAN_FIXTURES, needsFangshan } from './fixtures'
+
+const SRC = path.join(FANGSHAN_FIXTURES, 'fangshan-src/fangshan/src')
 
 /** Renders a bundle tree as indented lines. */
 function render(n: BundleNode, ind = ''): string[] {
@@ -46,7 +47,9 @@ describe('bundle trees', () => {
   let index: HglddIndex
   let small: HglddIndex
   before(async () => {
-    index = (await loadHgldd([path.join(FIXTURES, 'fangshan')])).index
+    if (!needsFangshan) {
+      index = (await loadHgldd([path.join(FANGSHAN_FIXTURES, 'fangshan')])).index
+    }
     small = (await loadHgldd([path.join(FIXTURES, 'small/dd')])).index
   })
   const bundle = (idx: HglddIndex, module: string, variable: string) =>
@@ -57,7 +60,7 @@ describe('bundle trees', () => {
     assert.equal(sourceName('data_0'), 'data_0')
   })
 
-  test('FixedIO ports nest under io with full names', () => {
+  test('FixedIO ports nest under io with full names', { skip: needsFangshan }, () => {
     assert.deepEqual(render(bundle(index, 'FangShanEXU', 'input_0')), [
       '[io.input]',
       // firtool tied `ready` to 1, so HGLDD has a constant there: the field
@@ -89,7 +92,7 @@ describe('bundle trees', () => {
     ])
   })
 
-  test('a module lists bundles and scalar variables', () => {
+  test('a module lists bundles and scalar variables', { skip: needsFangshan }, () => {
     const c = moduleContents(index, index.modules.get('FangShanALU')!)
     assert.deepEqual(
       c.slice(0, 5).map((x) => (x.kind === 'bundle' ? `bundle ${x.node.name}` : `scalar ${x.name}`)),
@@ -97,21 +100,21 @@ describe('bundle trees', () => {
     )
   })
 
-  test('port names follow firtool flattening', () => {
+  test('port names follow firtool flattening', { skip: needsFangshan }, () => {
     const v = index.variables(index.modules.get('FangShanEXU')!).find((x) => x.variable.name === 'input_0')!.variable
     assert.equal(portName(v, 'io.input.bits.srcBundle.rs1'), 'input_bits_srcBundle_rs1')
   })
 })
 
-describe('BundleGrouper', () => {
+describe('BundleGrouper', { skip: needsFangshan }, () => {
   let index: HglddIndex
   let grouper: BundleGrouper
   const registered = new Map<number, GroupInfo>()
   let at: Placement
   before(async () => {
-    index = (await loadHgldd([path.join(FIXTURES, 'fangshan')])).index
+    index = (await loadHgldd([path.join(FANGSHAN_FIXTURES, 'fangshan')])).index
     const ports = async (m: HglddModule) => {
-      const text = await fsp.readFile(path.join(FIXTURES, 'fangshan', `${m.moduleName}.sv`), 'utf8')
+      const text = await fsp.readFile(path.join(FANGSHAN_FIXTURES, 'fangshan', `${m.moduleName}.sv`), 'utf8')
       return new Set(parseModuleNets(text, m.moduleName, '', new Set(index.modules.keys()))!.ports.keys())
     }
     grouper = new BundleGrouper(index, ports, (id, info) => registered.set(id, info))
@@ -252,7 +255,7 @@ describe('BundleGrouper', () => {
   })
 })
 
-describe('Scala bundle declarations', () => {
+describe('Scala bundle declarations', { skip: needsFangshan }, () => {
   let scala: ScalaSources
   before(async () => {
     scala = await ScalaSources.load([SRC], {

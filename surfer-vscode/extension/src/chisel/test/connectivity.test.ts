@@ -15,7 +15,7 @@ import {
 } from '../connectivity/svConnectivity'
 import { VerilogLspClient } from '../connectivity/verilogLsp'
 
-const FIXTURES = path.resolve(__dirname, '../../../test-fixtures/chisel')
+import { FIXTURES, FANGSHAN_FIXTURES, needsFangshan } from './fixtures'
 
 /** circt-verilog-lsp-server with the circt/moduleConnectivity request; the
  *  server-backed variants are skipped when it is not given. */
@@ -31,7 +31,7 @@ interface Ctx {
 }
 
 async function setup(dir: string, kind: Kind = 'sv'): Promise<Ctx> {
-  const { index } = await loadHgldd([path.join(FIXTURES, dir)])
+  const { index } = await loadHgldd([dir])
   const root = index.roots()[0]
   if (kind === 'sv') {
     const conn = new SvConnectivity(index, async (m) => {
@@ -99,7 +99,7 @@ const skip = kind === 'lsp' && !LSP_SERVER ? 'set CIRCT_VERILOG_LSP to run' : fa
 describe(`small design connectivity (${kind})`, { skip }, () => {
   let ctx: Ctx
   before(async () => {
-    ctx = await setup('small/dd', kind)
+    ctx = await setup(path.join(FIXTURES, 'small/dd'), kind)
   })
   after(() => ctx?.dispose())
 
@@ -128,10 +128,10 @@ describe(`small design connectivity (${kind})`, { skip }, () => {
   })
 })
 
-describe(`fangshan connectivity (${kind})`, { skip }, () => {
+describe(`fangshan connectivity (${kind})`, { skip: skip || needsFangshan }, () => {
   let ctx: Ctx
   before(async () => {
-    ctx = await setup('fangshan', kind)
+    ctx = await setup(path.join(FANGSHAN_FIXTURES, 'fangshan'), kind)
   })
   after(() => ctx?.dispose())
 
@@ -170,8 +170,11 @@ describe(`fangshan connectivity (${kind})`, { skip }, () => {
 // The Verilog-text stopgap and the server must agree on every signal of every
 // instance; each difference is a bug in one of them.
 describe('stopgap and server agree', { skip: LSP_SERVER ? false : 'set CIRCT_VERILOG_LSP to run' }, () => {
-  for (const dir of ['small/dd', 'fangshan']) {
-    test(dir, async () => {
+  for (const [name, dir, skip] of [
+    ['small/dd', path.join(FIXTURES, 'small/dd'), false],
+    ['fangshan', path.join(FANGSHAN_FIXTURES, 'fangshan'), needsFangshan],
+  ] as const) {
+    test(name, { skip }, async () => {
       const sv = await setup(dir, 'sv')
       const lsp = await setup(dir, 'lsp')
       try {

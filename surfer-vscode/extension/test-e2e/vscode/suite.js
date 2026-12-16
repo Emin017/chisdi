@@ -5,6 +5,8 @@ const assert = require('assert')
 
 const ALU = 'TOP.FangShanTestBench.dut.exu.alu'
 const ALU_SRC = 'fangshan/src/FangShanALU.scala'
+// Set by runner.js; the fangshan fixtures live outside the repository.
+const FIXTURES = process.env.CHISDI_FANGSHAN_FIXTURES
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const log = (...a) => console.log('[chisel e2e]', ...a)
@@ -78,7 +80,7 @@ async function addAtUse(session, editor, useLine, word) {
 exports.run = async function () {
   const ext = vscode.extensions.getExtension('surfer-project.surfer')
   const { chisel } = await ext.activate()
-  const fixtures = path.join(ext.extensionPath, 'test-fixtures/chisel/fangshan')
+  const fixtures = path.join(FIXTURES, 'fangshan')
 
   // Waveform opens in the Surfer webview; the bridge connects over WCP.
   await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(path.join(fixtures, 'wave.fst')), 'surfer.waveformViewer')
@@ -134,7 +136,7 @@ exports.run = async function () {
 
   // Back to the ALU for the steps below.
   editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(
-    path.join(ext.extensionPath, 'test-fixtures/chisel/fangshan-src/', ALU_SRC)
+    path.join(FIXTURES, 'fangshan-src', ALU_SRC)
   ))
 
   // Source -> waveform, without a definition provider: the cursor line.
@@ -155,7 +157,7 @@ exports.run = async function () {
 
   // An instance declaration adds the whole scope (through add_scope).
   const exuDoc = await vscode.workspace.openTextDocument(
-    path.join(ext.extensionPath, 'test-fixtures/chisel/fangshan-src/fangshan/src/FangShanEXU.scala')
+    path.join(FIXTURES, 'fangshan-src/fangshan/src/FangShanEXU.scala')
   )
   const exu = await vscode.window.showTextDocument(exuDoc)
   const line = exuDoc.getText().split('\n').findIndex((l) => /val alu: Instance/.test(l))

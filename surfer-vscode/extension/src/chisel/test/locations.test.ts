@@ -8,21 +8,26 @@ import { SourceResolver } from '../sourceResolver'
 import { SourceLocator, Candidate, LineSignals } from '../sourceLocations'
 import { FirrtlLocations, parseFirInfo, parseFirrtl } from '../firrtl/firrtlLocations'
 
-const FIXTURES = path.resolve(__dirname, '../../../test-fixtures/chisel')
-const SRC = path.join(FIXTURES, 'fangshan-src')
+import { FANGSHAN_FIXTURES, needsFangshan } from './fixtures'
+
+const SRC = path.join(FANGSHAN_FIXTURES, 'fangshan-src')
 const EXU = path.join(SRC, 'fangshan/src/FangShanEXU.scala')
 const ALU = path.join(SRC, 'fangshan/src/FangShanALU.scala')
 const ROOT = ['TOP', 'FangShanTestBench']
 
-const firrtl = new FirrtlLocations([parseFirrtl(fs.readFileSync(path.join(FIXTURES, 'fangshan-fir.fir'), 'utf8'))])
+const firrtl = needsFangshan
+  ? new FirrtlLocations([])
+  : new FirrtlLocations([parseFirrtl(fs.readFileSync(path.join(FANGSHAN_FIXTURES, 'fangshan-fir.fir'), 'utf8'))])
 const where = (cs: Candidate[]) => cs.map((c) => `${c.role} ${path.basename(c.file)}:${c.range.beginLine}`)
 const signals = (ls: LineSignals[]) => ls.map((l) => `${l.role} ${l.label}`)
 
-describe('FIRRTL text', () => {
+describe('FIRRTL locator info', () => {
   test('reads locations', () => {
     assert.deepEqual(parseFirInfo('@[a/B.scala 76:28]'), [{ file: 'a/B.scala', beginLine: 76, beginColumn: 28 }])
   })
+})
 
+describe('FIRRTL text', { skip: needsFangshan }, () => {
   test('a plain connection line names both sides', () => {
     // alu.io.input.rs1 := io.input.bits.srcBundle.rs1, which firtool drops.
     assert.deepEqual(
@@ -59,14 +64,14 @@ describe('FIRRTL text', () => {
 })
 
 for (const withFir of [true, false]) {
-  describe(`SourceLocator (${withFir ? 'with' : 'without'} FIRRTL)`, () => {
+  describe(`SourceLocator (${withFir ? 'with' : 'without'} FIRRTL)`, { skip: needsFangshan }, () => {
     let index: HglddIndex
     let locator: SourceLocator
     before(async () => {
-      index = (await loadHgldd([path.join(FIXTURES, 'fangshan')])).index
+      index = (await loadHgldd([path.join(FANGSHAN_FIXTURES, 'fangshan')])).index
       // The debug info names the Verilog by its build path; use the fixture copies.
       const hdlDir = path.dirname([...index.modules.values()].find((m) => m.hdl)!.hdl!.file)
-      const resolver = new SourceResolver({ roots: [SRC], mappings: { [hdlDir]: path.join(FIXTURES, 'fangshan') } })
+      const resolver = new SourceResolver({ roots: [SRC], mappings: { [hdlDir]: path.join(FANGSHAN_FIXTURES, 'fangshan') } })
       locator = new SourceLocator(index, resolver, withFir ? firrtl : undefined, async (f) => fs.readFileSync(f, 'utf8'))
     })
     const locate = (sig: string) => locator.locate(index.resolveWaveformPath(sig, ROOT)!)

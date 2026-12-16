@@ -9,6 +9,10 @@
 // circt/moduleConnectivity, drivers/loads are answered by that server and the
 // suite checks it was used; otherwise by the Verilog-text fallback.
 //
+// The suite runs on the fangshan fixtures, which are not part of the
+// repository: set CHISDI_FANGSHAN_FIXTURES to a directory holding
+// `fangshan/`, `fangshan-src/` and `fangshan-fir.fir`.
+//
 // VSCODE_EXECUTABLE must be the Electron binary, not the `code` CLI launcher:
 // the launcher starts VS Code detached and exits 0 at once, so the suite
 // silently never runs while the runner still reports success.  On NixOS that
@@ -24,6 +28,11 @@ if (!exe) {
   console.error('Set VSCODE_EXECUTABLE to the VS Code (Electron) executable.')
   process.exit(2)
 }
+const fixtures = process.env.CHISDI_FANGSHAN_FIXTURES && path.resolve(process.env.CHISDI_FANGSHAN_FIXTURES)
+if (!fixtures || !fs.existsSync(path.join(fixtures, 'fangshan'))) {
+  console.error('Set CHISDI_FANGSHAN_FIXTURES to the directory holding the fangshan fixtures.')
+  process.exit(2)
+}
 if (!fs.existsSync(path.join(ext, 'surfer', 'surfer_bg.wasm'))) {
   console.error('No Surfer web build in extension/surfer; run build_extension.sh first.')
   process.exit(2)
@@ -33,7 +42,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'surfer-chisel-e2e-'))
 const workspace = path.join(tmp, 'ws')
 fs.mkdirSync(path.join(workspace, '.vscode'), { recursive: true })
 
-const rtl = path.join(ext, 'test-fixtures/chisel/fangshan')
+const rtl = path.join(fixtures, 'fangshan')
 const lsp = process.env.CIRCT_VERILOG_LSP
 const lspSettings = {}
 if (lsp) {
@@ -55,9 +64,9 @@ fs.writeFileSync(
   path.join(workspace, '.vscode', 'settings.json'),
   JSON.stringify(
     {
-      'surfer.chisel.hglddPaths': [path.join(ext, 'test-fixtures/chisel/fangshan')],
-      'surfer.chisel.sourceRoots': [path.join(ext, 'test-fixtures/chisel/fangshan-src')],
-      'surfer.chisel.firrtlPaths': [path.join(ext, 'test-fixtures/chisel/fangshan-fir.fir')],
+      'surfer.chisel.hglddPaths': [rtl],
+      'surfer.chisel.sourceRoots': [path.join(fixtures, 'fangshan-src')],
+      'surfer.chisel.firrtlPaths': [path.join(fixtures, 'fangshan-fir.fir')],
       'security.workspace.trust.enabled': false,
       ...lspSettings,
     },
@@ -72,6 +81,7 @@ runTests({
   extensionTestsPath: path.join(__dirname, 'suite.js'),
   extensionTestsEnv: {
     CHISEL_E2E_EXPECT_CONNECTIVITY: lsp ? 'circt-verilog-lsp-server' : 'verilog-text',
+    CHISDI_FANGSHAN_FIXTURES: fixtures,
   },
   launchArgs: [workspace, '--disable-extensions', '--user-data-dir', path.join(tmp, 'user'), '--skip-welcome', '--skip-release-notes'],
 })
