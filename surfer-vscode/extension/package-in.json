@@ -25,7 +25,101 @@
         ],
         "id": "wave-file"
       }
-    ]
+    ],
+    "commands": [
+      {
+        "command": "surfer.chisel.addSignalAtCursor",
+        "title": "Add Signal at Cursor to Waveform",
+        "category": "Surfer"
+      },
+      {
+        "command": "surfer.chisel.reloadDebugInfo",
+        "title": "Reload Chisel Debug Info",
+        "category": "Surfer"
+      },
+      {
+        "command": "surfer.chisel.openInNativeSurfer",
+        "title": "Open Waveform in Native Surfer (Chisel Debug)",
+        "category": "Surfer"
+      },
+      {
+        "command": "surfer.chisel.groupByBundle",
+        "title": "Group Waveform Signals by Chisel Bundle",
+        "category": "Surfer"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "surfer.chisel.addSignalAtCursor",
+          "when": "editorLangId == scala && surfer.chisel.enabled",
+          "group": "navigation@90"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "surfer.chisel.openInNativeSurfer",
+          "when": "resourceExtname =~ /^\\.(vcd|fst|ghw)$/ && surfer.chisel.enabled"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Surfer: Chisel debug",
+      "properties": {
+        "surfer.chisel.hglddPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Directories searched (recursively) for HGLDD `*.dd` files, as written by `firtool -g --emit-hgldd`. Relative paths and `${workspaceFolder}` are resolved against the first workspace folder. Leave empty to disable Chisel source navigation."
+        },
+        "surfer.chisel.firrtlPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Optional: the `.fir` files Chisel wrote (files or directories, searched recursively). firtool drops the Scala location of plain connections such as `a.io.x := y`; the FIRRTL text keeps it, so **Go to declaration** and **Add Signal at Cursor** can use those lines."
+        },
+        "surfer.chisel.sourceRoots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Extra directories holding the design sources. Paths recorded in the debug info (often inside a build sandbox such as `/build/...`) are matched against these and the workspace folders by their trailing path components."
+        },
+        "surfer.chisel.pathMappings": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "markdownDescription": "Prefix rewrites for source paths in the debug info, tried before any search, e.g. `{ \"/build\": \"${workspaceFolder}/fangshan\" }`."
+        },
+        "surfer.chisel.rootScope": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Waveform scope that corresponds to the design top, e.g. `TOP.FangShanTestBench` or `TOP.tb.dut`. When empty it is inferred from the signal hierarchy."
+        },
+        "surfer.chisel.surferPath": {
+          "type": "string",
+          "default": "surfer",
+          "markdownDescription": "Native Surfer executable used by **Open Waveform in Native Surfer**; it is started with `--wcp-initiate <port>`."
+        },
+        "surfer.chisel.verilogLspPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "`circt-verilog-lsp-server` executable with the `circt/moduleConnectivity` request. When set, **Add drivers** / **Add loads** use it; when empty or unsupported they fall back to reading firtool's emitted Verilog directly."
+        },
+        "surfer.chisel.verilogCommandFile": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Command file listing the design's Verilog files for `surfer.chisel.verilogLspPath`. Defaults to the `filelist.f` next to the top module's Verilog, as written by `firtool --split-verilog`."
+        }
+      }
+    }
   },
   "dependencies": {},
   "description": "An Extensible and Snappy Waveform Viewer that supports VCD, FST, and GHW files",
@@ -74,6 +168,8 @@
     "lint": "eslint src --ext ts",
     "pretest": "npm run compile && npm run lint",
     "test": "vscode-test",
+    "test:chisel": "tsc -p ./ && node --test \"out/chisel/test/*.test.js\"",
+    "test:chisel-e2e": "npm run compile && node test-e2e/vscode/runner.js",
     "vscode:prepublish": "npm run compile",
     "watch": "tsc -watch -p ./"
   },

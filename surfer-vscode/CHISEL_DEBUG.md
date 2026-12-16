@@ -1,0 +1,446 @@
+# Chisel source-level waveform debugging in VS Code
+
+This fork of the Surfer VS Code extension connects the waveform viewer to your
+Chisel sources:
+
+| You do | You get |
+|---|---|
+| Right-click a signal in Surfer → **Go to declaration** | The Scala line that declared it opens next to the waveform; for ports and other signals without a declaration in your code, a list of the lines that connect, assign and read it |
+| Right-click a Scala `val` → **Add Signal at Cursor to Waveform** | Its signal(s) are added to Surfer, in every instance of the module |
+| Right-click a connection (`alu.io.input.rs1 := io.input.bits.srcBundle.rs1`) → same command | The signals on both sides are added |
+| Right-click an instance declaration (`val alu = Instantiate(...)`) → same command | All signals of that instance are added |
+| Right-click a Bundle/Vec `val` or an instance declaration → **Add Signal at Cursor to Waveform** | Its signals are added as nested groups named by the full bundle path (`io.input` > `io.input.bits` > `io.input.bits.srcBundle`) |
+| Select a scope in Surfer | Its Variables list shows bundles as collapsible groups; click a group's name to add the whole bundle to the waveform |
+| **Surfer: Group Waveform Signals by Chisel Bundle** (Command Palette) | Signals already in the waveform, e.g. added from Surfer's scope tree, are grouped the same way |
+| Right-click a bundle group in Surfer → **Go to declaration** | The bundle's field declaration (`val input = Flipped(new ALUInputBundle(...))`) and its Bundle class |
+| Right-click a bundle group or a signal → **Show connections** | A list of every place the bundle's fields (or the signal) are connected, assigned and read; pick one to jump there |
+| Right-click a signal in Surfer → **Add drivers** / **Add loads** | The signals feeding it, or fed by it, are added (across module boundaries) |
+
+Waveforms can be shown inside VS Code (the default Surfer editor) or in the
+native Surfer application.
+
+Status: experimental, uncommitted work on the `chisel-codebug` branch. It has
+been tested on the `fangshan` design (Chisel → firtool → Verilator → FST).
+
+---
+
+## How it works
+
+```
+ Chisel (.scala) ──elaborate──▶ FIRRTL ──firtool -g --emit-hgldd──▶  *.sv  +  *.dd (HGLDD)
+                                                                      │          │
+                                                   simulator (Verilator --trace-fst)
+                                                                      ▼          │
+                                                                  wave.fst       │
+                                                                      │          │
+ ┌──────────────────────────── VS Code ──────────────────────────────┼──────────┼───────┐
+ │  Surfer (webview or native) ◀── WCP ──▶  extension  ◀── reads ─────┘──────────┘       │
+ │                                           │   │                                       │
+ │                       Scala editor ◀──────┘   └──▶ circt-verilog-lsp-server (optional)│
+ │                       (+ Metals for go-to-definition)                                 │
+ └───────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### The pieces
+
+- **HGLDD debug info.** With `-g --emit-hgldd`, firtool writes one `.dd` (JSON)
+  file per module next to the Verilog. For every source-level variable it
+  records the Scala file/line (`hgl_loc`) and which Verilog signals hold its
+  value (e.g. Chisel `io.a` is Verilog `io_a`; Scala `xor` is `xor_0`). It also
+  records the instance hierarchy. This is the map between the waveform and
+  your code.
+- **Waveform Control Protocol (WCP).** Surfer's remote-control protocol. The
+  extension greets Surfer and announces that it handles `goto_declaration`,
+  `add_drivers` and `add_loads`. Surfer then shows those entries in a signal's
+  right-click menu and sends an event when one is clicked. The extension in
+  turn sends `add_items` / `add_scope` to put signals on the waveform.
+  - In the embedded viewer, WCP runs inside the webview through Surfer's WASM
+    entry points. Nothing to configure.
+  - For native Surfer, the extension listens on a local TCP port and starts
+    `surfer <file> --wcp-initiate <port>`.
+- **Path matching.** A waveform path such as `TOP.FangShanTestBench.dut.exu.alu.sum`
+  starts with scopes the simulator adds (`TOP`, a testbench). The extension
+  finds where the design starts, walks the remaining instance names through the
+  HGLDD hierarchy, and looks up the variable whose value is the Verilog signal
+  `sum`.
+- **Finding your files.** Debug info stores source paths as the compiler saw
+  them. Under Nix that is a sandbox path like `/build/fangshan/src/FangShanALU.scala`.
+  The extension maps these to files in your workspace (see
+  [Source paths](#source-paths)).
+- **Choosing a source line.** For a signal the extension tries, in order:
+  1. where HGLDD says it is declared, if that is a line in your code;
+  2. the lines that connect, assign or read it, from the FIRRTL text (if
+     configured) and from the `// file:line` comments firtool puts on each
+     Verilog statement;
+  3. the Chisel library implementation (e.g. `chisel3.util.pla` for decoder
+     internals), then the module line.
+
+  Module class lines are never treated as a precise answer: Chisel attributes
+  to the module everything it can't place, such as the ports of
+  `FixedIORawModule`.
+- **Why the FIRRTL text helps.** firtool drops the Scala location of plain
+  connections when it lowers FIRRTL to HW (the connect becomes an instance
+  operand). `alu.io.input.rs1 := ...` therefore appears in neither the Verilog
+  nor HGLDD. The `.fir` Chisel writes still has it, so
+  `surfer.chisel.firrtlPaths` recovers these lines. Expression lines (e.g.
+  `... := io.x(0)`) already work from the Verilog comments without it.
+- **Scala → waveform.** On a use of a `val`, the extension asks the language
+  server (Metals) for its definition, then looks that line up in the debug
+  info. Without Metals it uses the line the cursor is on, which works on
+  declaration lines.
+- **Drivers and loads.** HGLDD has no connectivity, so this comes from the
+  emitted Verilog, one of two ways:
+  - **Built in (default):** the extension reads firtool's Verilog text itself.
+    This relies on firtool's regular output format.
+  - **`circt-verilog-lsp-server` (optional):** a CIRCT language server with a
+    `circt/moduleConnectivity` request that elaborates the Verilog with slang.
+    It needs a CIRCT build with the changes on the `verilog-lsp-connectivity`
+    branch (see [Optional: the CIRCT Verilog language server](#optional-the-circt-verilog-language-server)).
+
+  Either way, the extension follows signals through ports into parent and child
+  instances. It also looks through firtool's `_`-prefixed temporaries, which
+  simulators usually don't trace. On fangshan the two sources give identical
+  answers.
+
+---
+
+## 1. Generate debug info and a waveform
+
+### firtool flags
+
+Add these to the firtool run that writes your Verilog, and remove
+`--strip-debug-info` if you have it:
+
+```sh
+firtool Top.fir -g --emit-hgldd --split-verilog \
+  -o /abs/path/build/rtl \
+  --hgldd-output-dir=/abs/path/build/rtl
+```
+
+- **Use absolute paths for both `-o` and `--hgldd-output-dir`.** With relative
+  paths firtool writes each `.dd` to `<hgldd-output-dir>/<path of the .sv>`
+  (e.g. `rtl/rtl/Top.dd`). It doesn't create that directory, so it fails with
+  `cannot open output file`.
+- Pointing both at the same directory puts each `Top.dd` next to its `Top.sv`.
+  This is also where the optional language server looks for `filelist.f`.
+- If your flow lowers in several firtool runs (e.g. `--output-final-mlir`, then
+  a second run), pass `-g` to the run that lowers FIRRTL as well, or the debug
+  info is gone before the last run.
+
+Pass the flags however your build calls firtool (e.g. your Chisel stage's
+firtool options, or your Makefile / Nix expression).
+
+`-O=debug` does not keep more locations: plain connections are lost in every
+mode (checked with firtool 1.108 and CIRCT main).
+
+### Keep the FIRRTL text (recommended)
+
+Keep the `.fir` file Chisel emits next to the Verilog, and point
+`surfer.chisel.firrtlPaths` at it. With fangshan:
+`nix build --impure -f codebug/fangshan-debug.nix fir -o codebug/result-fir`.
+
+- It must come from the same elaboration as the Verilog.
+- Re-elaborating is fine for your own code: on fangshan only the generated
+  decoder PLA differed between runs, and every statement located in user code
+  was identical.
+
+### Simulator
+
+Dump an FST or VCD. With Verilator use `--trace-fst`. Signals starting with `_`
+are not traced unless you add `--trace-underscore`; the extension handles their
+absence.
+
+### Example: fangshan
+
+`codebug/fangshan-debug.nix` overrides fangshan's own build without editing it:
+
+```sh
+nix build --impure -f codebug/fangshan-debug.nix rtl -o codebug/result-rtl
+nix build --impure -f codebug/fangshan-debug.nix fir -o codebug/result-fir
+nix build --impure -f codebug/fangshan-debug.nix verilated -o codebug/result-verilated
+./codebug/result-verilated/bin/VFangShanTestBench \
+  +wave-path=$PWD/codebug/wave.fst +dump-start=0 +dump-end=2000
+```
+
+---
+
+## 2. Install the extension
+
+This fork has the same extension id as the official Surfer extension
+(`surfer-project.surfer`), so installing it replaces the official one.
+
+### Build and install a `.vsix`
+
+```sh
+cd chisdi/surfer-vscode
+./build_extension.sh          # builds Surfer's web version; needs trunk, rustc, the wasm32 target, python3
+cd extension
+npm install
+npm run compile
+npx @vscode/vsce package --no-dependencies -o surfer-chisel.vsix
+code --install-extension surfer-chisel.vsix
+```
+
+On NixOS, run `build_extension.sh` inside
+`nix shell nixpkgs#rustc nixpkgs#cargo nixpkgs#trunk nixpkgs#clang nixpkgs#pkg-config nixpkgs#lld nixpkgs#python3`.
+
+### Or run it without installing
+
+Open `chisdi/surfer-vscode/extension` in VS Code and press **F5**. That starts
+an Extension Development Host window with the extension loaded; open your
+project in that window.
+
+### Also recommended
+
+- **Metals** (`scalameta.metals`): makes **Add Signal at Cursor** work on uses
+  of a `val`, not just on its declaration line.
+- Any extension that gives `.scala` files the `scala` language mode (Metals
+  does): the editor context-menu entry only appears in Scala files.
+
+---
+
+## 3. Configure VS Code
+
+Put this in your project's `.vscode/settings.json`, adjusted to your paths:
+
+```jsonc
+{
+  // Required: where the *.dd files are (searched recursively).
+  // Turns the feature on; while empty the extension behaves like stock Surfer.
+  "surfer.chisel.hglddPaths": ["${workspaceFolder}/codebug/result-rtl"],
+
+  // Recommended: the .fir files Chisel wrote (files or directories).
+  "surfer.chisel.firrtlPaths": ["${workspaceFolder}/codebug/result-fir"],
+
+  // Where your Scala sources live, if not inside the workspace folder.
+  "surfer.chisel.sourceRoots": ["${workspaceFolder}/fangshan"],
+
+  // Optional: explicit rewrites for paths in the debug info, tried first.
+  "surfer.chisel.pathMappings": { "/build": "${workspaceFolder}/fangshan" },
+
+  // Optional: waveform scope that corresponds to the design's top module.
+  // Normally learned automatically (see below).
+  "surfer.chisel.rootScope": "TOP.FangShanTestBench",
+
+  // Optional: drivers/loads from the CIRCT Verilog language server.
+  "surfer.chisel.verilogLspPath": "/path/to/circt/build/bin/circt-verilog-lsp-server",
+  "surfer.chisel.verilogCommandFile": "",
+
+  // Optional: native Surfer executable for "Open Waveform in Native Surfer".
+  "surfer.chisel.surferPath": "surfer"
+}
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `surfer.chisel.hglddPaths` | `[]` | Directories searched recursively for `*.dd` files. **Required.** |
+| `surfer.chisel.firrtlPaths` | `[]` | `.fir` files or directories from the same elaboration. Recommended: adds the Scala lines of plain connections. |
+| `surfer.chisel.sourceRoots` | `[]` | Extra directories holding your sources. The workspace folders are always included. |
+| `surfer.chisel.pathMappings` | `{}` | Prefix rewrites for source and Verilog paths in the debug info, e.g. `{"/build": "/home/me/proj"}`. The longest matching prefix wins. |
+| `surfer.chisel.rootScope` | `""` | Waveform scope of the design top, e.g. `TOP.FangShanTestBench` or `TOP.tb.dut`. |
+| `surfer.chisel.verilogLspPath` | `""` | `circt-verilog-lsp-server` to use for drivers/loads. When empty or unsupported, the built-in reader is used. |
+| `surfer.chisel.verilogCommandFile` | `""` | Filelist for that server. Defaults to `filelist.f` next to the top module's Verilog. |
+| `surfer.chisel.surferPath` | `"surfer"` | Native Surfer executable. |
+
+- **Path expansion:** relative paths and `${workspaceFolder}` are resolved
+  against the first workspace folder. This applies to every setting except
+  `surferPath`.
+- **When settings take effect:** changing a setting reloads the debug info.
+  - When `hglddPaths` first becomes non-empty, **reopen** any waveform that
+    was already open. Only waveforms opened after that point are connected to
+    the extension.
+  - Rebuilt `.dd` files are picked up automatically, or use
+    **Surfer: Reload Chisel Debug Info**.
+
+### Source paths
+
+For each path in the debug info, the extension tries in order:
+
+1. `pathMappings`;
+2. the path itself, if it exists;
+3. the path relative to each source root;
+4. shorter and shorter trailing parts of the path under each source root. For
+   example, `/build/fangshan/src/FangShanALU.scala` matches
+   `<root>/fangshan/src/FangShanALU.scala`.
+
+Usually `sourceRoots` is enough; add `pathMappings` only if two files share a
+trailing path.
+
+### Root scope
+
+Simulators wrap the design in their own scopes: Verilator uses
+`TOP.<top module>`, and a testbench adds e.g. `TOP.tb.dut`.
+
+- **Go to declaration / drivers / loads** work this out from the signal's path
+  and remember it.
+- **Add Signal at Cursor** needs to know it beforehand. If neither the setting
+  nor an earlier **Go to declaration** has provided it, you are asked once.
+
+---
+
+## 4. Use it
+
+### Waveform → source
+
+1. Open the `.fst` / `.vcd`. It opens in Surfer inside VS Code.
+2. Add signals as usual, then right-click one → **Go to declaration**.
+
+The Scala file opens beside the waveform at the declaration, and the status
+bar says what kind of location it is.
+
+- **Signals without a declaration in your code** (ports, firtool copies such as
+  `x_0`): if there is a single place, it opens directly. If there are several,
+  a list appears with *connected at*, *assigned at* and *read at* entries, each
+  showing the code line and previewed as you move through the list.
+- **Signals built entirely inside Chisel library code** (e.g. the decoder's PLA
+  wires, `Counter`): the library source opens, read-only from the Nix store,
+  and the status bar says so. The debug info records no call site in your
+  code for these.
+
+### Source → waveform
+
+1. Keep the waveform open.
+2. In a Scala file, right-click a `val` (its declaration or a use) →
+   **Add Signal at Cursor to Waveform**. It is also in the Command Palette.
+3. If the module is instantiated several times, or the line declares several
+   things, pick the entries you want from the list.
+
+### Bundles as groups
+
+Ports and other Bundle/Vec values become separate Verilog signals
+(`input_bits_srcBundle_rs1`). The extension puts them back together as Surfer
+groups:
+
+- **From the source:** **Add Signal at Cursor** on a Bundle `val` adds it as
+  nested groups. On an instance declaration (`val alu = Instantiate(...)`) it
+  adds the instance as one group holding its bundles and other signals.
+- **In Surfer's Variables list:** selecting a scope lists its bundles as
+  collapsible groups (`io.input`, with `io.input.bits` nested in it) above the
+  signals that belong to no bundle. The arrow opens a group; clicking the
+  group's name adds the whole bundle to the waveform as nested groups; clicking
+  a single signal adds just that signal, as before. A group holds both the port
+  and the copy firtool keeps of it (`input_valid`, `input_valid_0`). Typing in
+  the filter opens the groups that contain matches. This applies to the default
+  layout with separate Scopes and Variables panels; the combined tree layout
+  still lists signals flat.
+- **From the waveform:** after adding signals in Surfer, run
+  **Surfer: Group Waveform Signals by Chisel Bundle**. Signals that belong to a
+  bundle are grouped; others stay as they are.
+- **Group names** are the full bundle path. A top-level group starts with the
+  instance path, e.g. `dut.exu.alu.io.input`; groups nested in it are named
+  `io.input.bits`, `io.input.bits.srcBundle` and so on. Ports of
+  `FixedIORawModule` designs get the `io.` that the code uses, and names
+  firtool renamed because they are Verilog keywords (`input_0`) show the
+  Chisel name (`input`).
+- **On a group's right-click menu:**
+  - **Go to declaration** lists the field declaration and the Bundle class.
+    It follows `Decoupled`/`Valid` wrappers to the payload's class. The
+    walk reads Scala declarations as text: a type it can't see in the source
+    (inferred, or from a library) ends it at the last field found.
+  - **Show connections** lists the lines where the bundle's fields are
+    connected, assigned or read, each with the fields it involves.
+- **Requirements:** this needs the Surfer build from this fork. Stock Surfer has
+  no WCP command to create groups, and the extension falls back to adding
+  signals flat. Groups made by hand in Surfer have no Chisel information
+  behind them, so their menu entries ask you to regroup instead.
+
+### Drivers and loads
+
+Right-click a signal in Surfer → **Add drivers** or **Add loads**. The
+**Surfer Chisel Debug** output channel lists each result with the Verilog line
+it came from.
+
+### Native Surfer
+
+Right-click a waveform file in the Explorer → **Open Waveform in Native Surfer
+(Chisel Debug)**. It is also in the Command Palette. All of the above works the
+same way.
+
+---
+
+## Optional: the CIRCT Verilog language server
+
+This is only needed if you want drivers/loads to come from slang's elaboration
+rather than the built-in reader. Released CIRCT does not have the
+`circt/moduleConnectivity` request yet; build it from the
+`verilog-lsp-connectivity` branch of `circt/`:
+
+```sh
+cd circt
+git submodule update --init --depth 1 llvm
+cmake -G Ninja llvm/llvm -B build \
+  -DCMAKE_BUILD_TYPE=Release -DLLVM_ENABLE_ASSERTIONS=ON \
+  -DLLVM_TARGETS_TO_BUILD=host -DLLVM_ENABLE_PROJECTS=mlir \
+  -DLLVM_EXTERNAL_PROJECTS=circt -DLLVM_EXTERNAL_CIRCT_SOURCE_DIR=$PWD \
+  -DLLVM_ENABLE_LLD=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+  -DLLVM_PARALLEL_LINK_JOBS=2 -DCIRCT_SLANG_FRONTEND_ENABLED=ON \
+  -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
+ninja -C build bin/circt-verilog-lsp-server
+```
+
+- **On NixOS,** run both commands inside
+  `nix shell nixpkgs#cmake nixpkgs#ninja nixpkgs#clang nixpkgs#llvmPackages.bintools nixpkgs#python3 nixpkgs#git`.
+  - Use `llvmPackages.bintools`, not plain `lld`; otherwise built tools fail
+    with `libstdc++.so.6: cannot open shared object file`.
+  - `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF` avoids
+    `CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS-NOTFOUND: command not found` with
+    CMake 4.
+- **The branch also fixes two bugs in the stock server** that make it unusable
+  on split firtool output:
+  - a crash (`Thread pool is not available`) on projects of 4 or more files;
+  - `unknown module` errors for files next to the open one.
+- **Point the extension at it** with `surfer.chisel.verilogLspPath`. The server
+  is started with the filelist's directory as working directory, so firtool's
+  relative `filelist.f` entries resolve.
+- **Fallback:** if the server can't start or lacks the request, the extension
+  logs why and falls back to the built-in reader.
+
+---
+
+## Troubleshooting
+
+Open the **Surfer Chisel Debug** output channel first (View → Output). It
+logs:
+
+- how many modules were loaded and which are the tops;
+- the WCP greeting from Surfer;
+- every mapping, and every drivers/loads result with its Verilog line.
+
+| Symptom | Likely cause |
+|---|---|
+| No **Go to declaration** / **Add drivers** in Surfer's menu | `hglddPaths` was empty when the waveform was opened. Set it and reopen the waveform. |
+| "no Chisel debug info for TOP.…" | The signal is outside the design (e.g. the testbench), the `.dd` files are from a different build than the waveform, or `rootScope` is wrong. |
+| "…maps to X, but none of its source files were found" | Set `sourceRoots` (or `pathMappings`) so the paths in the debug info resolve. |
+| Jumps to the module line | Nothing more precise is known. Set `surfer.chisel.firrtlPaths`; on fangshan that leaves 6 of 633 signals at a module line. |
+| Opens a file under `/nix/store` | The signal is created inside Chisel library code; this is its implementation. |
+| **Add Signal at Cursor** says "no signals for this source line" on a connection | Set `surfer.chisel.firrtlPaths`: firtool drops the location of plain connections. |
+| **Add Signal at Cursor** finds nothing on a use of a `val` | Metals is not running, so only the cursor line is checked. Use it on the declaration line, or start Metals. |
+| No `.dd` files written | Use absolute paths for `-o` and `--hgldd-output-dir` (see above), and check that `--strip-debug-info` is gone. |
+| Native Surfer exits right away on NixOS | Surfer loads its X11/GL libraries at runtime. Run it from an environment that provides them (or unset `WAYLAND_DISPLAY` and put libX11, libxkbcommon, libglvnd and `/run/opengl-driver/lib` on `LD_LIBRARY_PATH`). |
+| Surfer's log window pops up after adding signals | A requested signal is not in the dump (e.g. a `_` temporary without `--trace-underscore`). Harmless. |
+
+## Limitations
+
+- **Library-created signals:** signals made inside Chisel library code (decoder
+  PLA, `Counter`, ports of `FixedIORawModule`) carry library locations. The
+  call site in your code is not recorded anywhere, so the extension can't jump
+  there.
+- **Bundle fields firtool made constant:** when a field is tied to a constant
+  (a `ready` that is always 1, an unused AXI field), the debug info holds the
+  constant instead of a signal. The extension then uses the Verilog signal
+  named after the field (`io.input.ready` -> `input_ready`), which exists for
+  ports. A constant field of an internal wire bundle, or of a `Vec`, usually
+  has no signal in the waveform and is left out of the group.
+- **Debug info:** only plain `firtool -g` is used. Chisel type names, enums and
+  constructor parameters are not shown.
+- **Drivers/loads coverage:** tested on firtool-generated Verilog only.
+  Hand-written SystemVerilog and generate blocks are untested.
+- **Not yet tested end to end:**
+  - The **Go to declaration** click inside Surfer and the VS Code side that
+    handles it were tested separately, not together in one run.
+  - **Add Signal at Cursor** was tested with a stand-in definition provider,
+    not with real Metals.
+  - With native Surfer, only the connection and adding signals were tested,
+    not its right-click menu entries.
+- **Interactive simulation** (stepping, breakpoints) is out of scope; this is
+  post-simulation debugging on a dumped waveform.

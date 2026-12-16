@@ -1,0 +1,208 @@
+{
+  "HGLDD": {
+    "version": "1.0",
+    "file_info": [
+      "../../src/Top.scala",
+      "../../sv/Top.sv"
+    ],
+    "hdl_file_index": 2
+  },
+  "objects": [
+    {
+      "hgl_loc": {
+        "begin_column": 14,
+        "begin_line": 4,
+        "end_column": 14,
+        "end_line": 4,
+        "file": 1
+      },
+      "kind": "struct",
+      "obj_name": "Top_in",
+      "port_vars": [
+        {
+          "hgl_loc": {
+            "begin_column": 7,
+            "begin_line": 3,
+            "end_column": 7,
+            "end_line": 3,
+            "file": 1
+          },
+          "packed_range": [
+            7,
+            0
+          ],
+          "type_name": "logic",
+          "var_name": "x"
+        },
+        {
+          "hgl_loc": {
+            "begin_column": 7,
+            "begin_line": 3,
+            "end_column": 7,
+            "end_line": 3,
+            "file": 1
+          },
+          "packed_range": [
+            7,
+            0
+          ],
+          "type_name": "logic",
+          "var_name": "y"
+        }
+      ]
+    },
+    {
+      "hgl_loc": {
+        "begin_column": 14,
+        "begin_line": 4,
+        "end_column": 14,
+        "end_line": 4,
+        "file": 1
+      },
+      "kind": "struct",
+      "obj_name": "Top_in_0",
+      "port_vars": [
+        {
+          "hgl_loc": {
+            "begin_column": 7,
+            "begin_line": 3,
+            "end_column": 7,
+            "end_line": 3,
+            "file": 1
+          },
+          "packed_range": [
+            7,
+            0
+          ],
+          "type_name": "logic",
+          "var_name": "x"
+        },
+        {
+          "hgl_loc": {
+            "begin_column": 7,
+            "begin_line": 3,
+            "end_column": 7,
+            "end_line": 3,
+            "file": 1
+          },
+          "packed_range": [
+            7,
+            0
+          ],
+          "type_name": "logic",
+          "var_name": "y"
+        }
+      ]
+    },
+    {
+      "kind": "module",
+      "obj_name": "Top",
+      "module_name": "Top",
+      "hgl_loc": {
+        "begin_column": 7,
+        "begin_line": 3,
+        "end_column": 7,
+        "end_line": 3,
+        "file": 1
+      },
+      "hdl_loc": {
+        "file": 2
+      },
+      "port_vars": [
+        {
+          "var_name": "clock",
+          "hgl_loc": {
+            "begin_column": 7,
+            "begin_line": 3,
+            "end_column": 7,
+            "end_line": 3,
+            "file": 1
+          },
+          "value": {"sig_name":"clock"},
+          "type_name": "logic"
+        },
+        {
+          "var_name": "reset",
+          "hgl_loc": {
+            "begin_column": 7,
+            "begin_line": 3,
+            "end_column": 7,
+            "end_line": 3,
+            "file": 1
+          },
+          "value": {"sig_name":"reset"},
+          "type_name": "logic"
+        },
+        {
+          "var_name": "in",
+          "hgl_loc": {
+            "begin_column": 14,
+            "begin_line": 4,
+            "end_column": 14,
+            "end_line": 4,
+            "file": 1
+          },
+          "value": {"opcode":"'{","operands":[{"opcode":"'{","operands":[{"sig_name":"in_0_x_0"},{"sig_name":"in_0_y_0"}]},{"opcode":"'{","operands":[{"sig_name":"in_1_x_0"},{"sig_name":"in_1_y_0"}]}]},
+          "type_name": "Top_in_0",
+          "unpacked_range": [
+            1,
+            0
+          ]
+        },
+        {
+          "var_name": "out",
+          "hgl_loc": {
+            "begin_column": 15,
+            "begin_line": 5,
+            "end_column": 15,
+            "end_line": 5,
+            "file": 1
+          },
+          "value": {"sig_name":"w"},
+          "type_name": "logic",
+          "packed_range": [
+            7,
+            0
+          ]
+        },
+        {
+          "var_name": "w",
+          "hgl_loc": {
+            "begin_column": 15,
+            "begin_line": 10,
+            "end_column": 15,
+            "end_line": 10,
+            "file": 1
+          },
+          "value": {"sig_name":"w"},
+          "type_name": "logic",
+          "packed_range": [
+            7,
+            0
+          ]
+        }
+      ],
+      "children": [
+        {
+          "name": "add0",
+          "obj_name": "Adder",
+          "module_name": "Adder",
+          "hgl_loc": {
+            "begin_column": 20,
+            "begin_line": 7,
+            "end_column": 20,
+            "end_line": 7,
+            "file": 1
+          },
+          "hdl_loc": {
+            "begin_column": 2,
+            "begin_line": 15,
+            "end_column": 2,
+            "end_line": 15,
+            "file": 2
+          }
+        }
+      ]
+    }
+  ]
+}

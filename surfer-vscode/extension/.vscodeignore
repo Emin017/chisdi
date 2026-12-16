@@ -12,3 +12,6 @@ tsconfig.json
 **/.vscode-test.*
 !README.md
 !.vscode/**
+test-fixtures/**
+test-e2e/**
+out/chisel/test/**

@@ -1,0 +1,159 @@
+{
+  "HGLDD": {
+    "version": "1.0",
+    "file_info": [
+      "../../src/Adder.scala",
+      "../../sv/Adder.sv"
+    ],
+    "hdl_file_index": 2
+  },
+  "objects": [
+    {
+      "hgl_loc": {
+        "begin_column": 14,
+        "begin_line": 6,
+        "end_column": 14,
+        "end_line": 6,
+        "file": 1
+      },
+      "kind": "struct",
+      "obj_name": "Adder_io",
+      "port_vars": [
+        {
+          "hgl_loc": {
+            "begin_column": 14,
+            "begin_line": 6,
+            "end_column": 14,
+            "end_line": 6,
+            "file": 1
+          },
+          "packed_range": [
+            7,
+            0
+          ],
+          "type_name": "logic",
+          "var_name": "a"
+        },
+        {
+          "hgl_loc": {
+            "begin_column": 14,
+            "begin_line": 6,
+            "end_column": 14,
+            "end_line": 6,
+            "file": 1
+          },
+          "packed_range": [
+            7,
+            0
+          ],
+          "type_name": "logic",
+          "var_name": "b"
+        }
+      ]
+    },
+    {
+      "kind": "module",
+      "obj_name": "Adder",
+      "module_name": "Adder",
+      "hgl_loc": {
+        "begin_column": 7,
+        "begin_line": 5,
+        "end_column": 7,
+        "end_line": 5,
+        "file": 1
+      },
+      "hdl_loc": {
+        "begin_line": 44,
+        "end_line": 44,
+        "file": 2
+      },
+      "port_vars": [
+        {
+          "var_name": "clock",
+          "hgl_loc": {
+            "begin_column": 7,
+            "begin_line": 5,
+            "end_column": 7,
+            "end_line": 5,
+            "file": 1
+          },
+          "value": {"sig_name":"clock"},
+          "type_name": "logic"
+        },
+        {
+          "var_name": "reset",
+          "hgl_loc": {
+            "begin_column": 7,
+            "begin_line": 5,
+            "end_column": 7,
+            "end_line": 5,
+            "file": 1
+          },
+          "value": {"sig_name":"reset"},
+          "type_name": "logic"
+        },
+        {
+          "var_name": "io",
+          "hgl_loc": {
+            "begin_column": 14,
+            "begin_line": 6,
+            "end_column": 14,
+            "end_line": 6,
+            "file": 1
+          },
+          "value": {"opcode":"'{","operands":[{"sig_name":"io_a"},{"sig_name":"io_b"}]},
+          "type_name": "Adder_io"
+        },
+        {
+          "var_name": "out",
+          "hgl_loc": {
+            "begin_column": 15,
+            "begin_line": 7,
+            "end_column": 15,
+            "end_line": 7,
+            "file": 1
+          },
+          "value": {"sig_name":"acc"},
+          "type_name": "logic",
+          "packed_range": [
+            7,
+            0
+          ]
+        },
+        {
+          "var_name": "acc",
+          "hgl_loc": {
+            "begin_column": 16,
+            "begin_line": 9,
+            "end_column": 16,
+            "end_line": 9,
+            "file": 1
+          },
+          "value": {"sig_name":"acc"},
+          "type_name": "logic",
+          "packed_range": [
+            7,
+            0
+          ]
+        },
+        {
+          "var_name": "sum",
+          "hgl_loc": {
+            "begin_column": 19,
+            "begin_line": 10,
+            "end_column": 19,
+            "end_line": 10,
+            "file": 1
+          },
+          "value": {"sig_name":"sum"},
+          "type_name": "logic",
+          "packed_range": [
+            8,
+            0
+          ]
+        }
+      ],
+      "children": []
+    }
+  ]
+}

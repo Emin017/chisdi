@@ -1,5 +1,6 @@
 import * as vscode from 'vscode'
 import * as path from 'path'
+import { ChiselIntegration } from './chisel/controller'
 
 class Wavefile implements vscode.CustomDocument {
   uri: vscode.Uri
@@ -104,8 +105,8 @@ function normalizeDialogFilters(
 export class SurferWaveformViewerEditorProvider
   implements vscode.CustomReadonlyEditorProvider<Wavefile>
 {
-  public static register(context: vscode.ExtensionContext): vscode.Disposable {
-    const provider = new SurferWaveformViewerEditorProvider(context)
+  public static register(context: vscode.ExtensionContext, chisel?: ChiselIntegration): vscode.Disposable {
+    const provider = new SurferWaveformViewerEditorProvider(context, chisel)
     const providerRegistration = vscode.window.registerCustomEditorProvider(
       SurferWaveformViewerEditorProvider.viewType,
       provider,
@@ -120,7 +121,10 @@ export class SurferWaveformViewerEditorProvider
   }
   private static readonly viewType = 'surfer.waveformViewer'
 
-  constructor(private readonly context: vscode.ExtensionContext) {}
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly chisel?: ChiselIntegration
+  ) {}
   async openCustomDocument(
     uri: vscode.Uri,
     _openContext: vscode.CustomDocumentOpenContext,
@@ -155,7 +159,12 @@ export class SurferWaveformViewerEditorProvider
     // document, so it is held here and posted once the new one reports in.
     let pendingInject: string | undefined
 
+    const chisel = this.chisel?.attachWebview(webviewPanel, path.basename(document.uri.path))
+
     webviewPanel.webview.onDidReceiveMessage(async (message) => {
+      if (chisel?.onMessage(message)) {
+        return
+      }
       switch (message.command) {
         case 'loaded': {
           console.log("Surfer got the loaded message from the web view")
@@ -326,7 +335,11 @@ export class SurferWaveformViewerEditorProvider
                 command: 'loaded',
             })
         }())`
-    html = html.replaceAll("/*SURFER_SETUP_HOOKS*/", `${load_notifier}`)
+    const surferJsUri = webview
+      .asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'surfer', 'surfer.js'))
+      .toString()
+    const chiselBridge = this.chisel?.bridgeScript(surferJsUri) ?? ''
+    html = html.replaceAll("/*SURFER_SETUP_HOOKS*/", `${load_notifier}${chiselBridge}`)
 
     return html
   }
