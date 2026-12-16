@@ -4,8 +4,9 @@ name: VS Code extension
 #
 # The tests run on the fangshan design, built here with debug info by
 # fangshan's own nix recipe (fangshan.debug.fixtures) at FANGSHAN_REV, and
-# with circt-verilog-lsp-server from the `verilog-lsp-server` release of the
-# CIRCT fork, which that fork's CI publishes from the branch below.
+# with circt-verilog-lsp-server and circt-firrtl-lsp-server from the
+# `verilog-lsp-server` release of the CIRCT fork, which that fork's CI
+# publishes from its verilog-lsp-connectivity branch.
 
 on:
   push:
@@ -45,7 +46,7 @@ env:
   FANGSHAN_REV: 942debd77e27b1547e5cb8f203c521f27b5f6b45
   CIRCT_REPO: Emin017/circt
   CIRCT_LSP_RELEASE: verilog-lsp-server
-  CIRCT_LSP_ASSET: circt-verilog-lsp-server-linux-x64.tar.gz
+  CIRCT_LSP_ASSET: circt-lsp-servers-linux-x64.tar.gz
   TRUNK_VERSION: v0.21.14
   VSCODE_VERSION: 1.148.0
 
@@ -162,15 +163,18 @@ jobs:
           name: surfer-web
           path: surfer-vscode/extension/surfer
 
-      - name: Get circt-verilog-lsp-server
+      - name: Get the CIRCT language servers
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/circt"
           gh release download "$CIRCT_LSP_RELEASE" -R "$CIRCT_REPO" -p "$CIRCT_LSP_ASSET" -O - \
             | tar -xz -C "$RUNNER_TEMP/circt"
-          echo "circt-verilog-lsp-server from $CIRCT_REPO@$(cat "$RUNNER_TEMP/circt/COMMIT")"
-          echo "CIRCT_VERILOG_LSP=$RUNNER_TEMP/circt/circt-verilog-lsp-server" >> "$GITHUB_ENV"
+          echo "CIRCT language servers from $CIRCT_REPO@$(cat "$RUNNER_TEMP/circt/COMMIT")"
+          {
+            echo "CIRCT_VERILOG_LSP=$RUNNER_TEMP/circt/circt-verilog-lsp-server"
+            echo "CIRCT_FIRRTL_LSP=$RUNNER_TEMP/circt/circt-firrtl-lsp-server"
+          } >> "$GITHUB_ENV"
 
       - name: Unit tests
         run: |
@@ -186,20 +190,12 @@ jobs:
           # Ubuntu 24.04 restricts through AppArmor.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
-      # Each end-to-end run gets a second try: some quick-pick steps are
+      # The end-to-end run gets a second try: some quick-pick steps are
       # timing-sensitive on a loaded machine.
-      - name: End-to-end tests, Verilog-text connectivity
-        run: |
-          for attempt in 1 2; do
-            env -u CIRCT_VERILOG_LSP xvfb-run -a node test-e2e/vscode/runner.js && exit 0
-            echo "::warning::end-to-end attempt $attempt failed (Verilog-text connectivity)"
-          done
-          exit 1
-
-      - name: End-to-end tests, circt-verilog-lsp-server
+      - name: End-to-end tests
         run: |
           for attempt in 1 2; do
             xvfb-run -a node test-e2e/vscode/runner.js && exit 0
-            echo "::warning::end-to-end attempt $attempt failed (circt-verilog-lsp-server)"
+            echo "::warning::end-to-end attempt $attempt failed"
           done
           exit 1

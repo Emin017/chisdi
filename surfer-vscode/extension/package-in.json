@@ -80,7 +80,7 @@
             "type": "string"
           },
           "default": [],
-          "markdownDescription": "Optional: the `.fir` files Chisel wrote (files or directories, searched recursively). firtool drops the Scala location of plain connections such as `a.io.x := y`; the FIRRTL text keeps it, so **Go to declaration** and **Add Signal at Cursor** can use those lines."
+          "markdownDescription": "Optional: the `.fir` files Chisel wrote (files or directories, searched recursively). firtool drops the Scala location of plain connections such as `a.io.x := y`; the FIRRTL keeps it, so **Go to declaration** and **Add Signal at Cursor** can use those lines. Read by `surfer.chisel.firrtlLspPath`."
         },
         "surfer.chisel.sourceRoots": {
           "type": "array",
@@ -111,7 +111,12 @@
         "surfer.chisel.verilogLspPath": {
           "type": "string",
           "default": "",
-          "markdownDescription": "`circt-verilog-lsp-server` executable with the `circt/moduleConnectivity` request. When set, **Add drivers** / **Add loads** use it; when empty or unsupported they fall back to reading firtool's emitted Verilog directly."
+          "markdownDescription": "`circt-verilog-lsp-server` executable, built from the `verilog-lsp-connectivity` branch of the CIRCT fork. Required: **Add drivers** / **Add loads**, **Show driver** and source locations from firtool's Verilog all come from it."
+        },
+        "surfer.chisel.firrtlLspPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "`circt-firrtl-lsp-server` executable, built from the same branch. Required when `surfer.chisel.firrtlPaths` is set: it reads those FIRRTL files."
         },
         "surfer.chisel.verilogCommandFile": {
           "type": "string",

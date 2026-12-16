@@ -1,0 +1,1158 @@
+{
+ "[\"circt/moduleConnectivity\",{\"module\":\"Adder\",\"textDocument\":{\"uri\":\"test:///Adder.sv\"}}]": {
+  "declared": [
+   "clock",
+   "reset",
+   "io_a",
+   "io_b",
+   "out",
+   "acc",
+   "sum",
+   "_RANDOM"
+  ],
+  "instances": [],
+  "module": "Adder",
+  "ports": [
+   {
+    "direction": "input",
+    "name": "clock"
+   },
+   {
+    "direction": "input",
+    "name": "reset"
+   },
+   {
+    "direction": "input",
+    "name": "io_a"
+   },
+   {
+    "direction": "input",
+    "name": "io_b"
+   },
+   {
+    "direction": "output",
+    "name": "out"
+   }
+  ],
+  "statements": [
+   {
+    "conditions": [],
+    "lhs": [
+     "sum"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 16,
+       "line": 53
+      },
+      "start": {
+       "character": 13,
+       "line": 53
+      }
+     },
+     "uri": "test:///Adder.sv"
+    },
+    "procedural": false,
+    "rhs": [
+     "io_a",
+     "io_b"
+    ]
+   },
+   {
+    "conditions": [],
+    "lhs": [
+     "acc"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 19,
+       "line": 55
+      },
+      "start": {
+       "character": 4,
+       "line": 55
+      }
+     },
+     "uri": "test:///Adder.sv"
+    },
+    "procedural": true,
+    "rhs": [
+     "sum"
+    ]
+   },
+   {
+    "conditions": [],
+    "lhs": [
+     "out"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 18,
+       "line": 74
+      },
+      "start": {
+       "character": 9,
+       "line": 74
+      }
+     },
+     "uri": "test:///Adder.sv"
+    },
+    "procedural": false,
+    "rhs": [
+     "acc"
+    ]
+   }
+  ]
+ },
+ "[\"circt/moduleConnectivity\",{\"module\":\"Top\",\"textDocument\":{\"uri\":\"test:///Top.sv\"}}]": {
+  "declared": [
+   "clock",
+   "reset",
+   "in_0_x",
+   "in_0_y",
+   "in_1_x",
+   "in_1_y",
+   "out",
+   "in_0_x_0",
+   "in_0_y_0",
+   "in_1_x_0",
+   "in_1_y_0",
+   "w"
+  ],
+  "instances": [
+   {
+    "location": {
+     "range": {
+      "end": {
+       "character": 12,
+       "line": 15
+      },
+      "start": {
+       "character": 8,
+       "line": 15
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "module": "Adder",
+    "name": "add0",
+    "ports": [
+     {
+      "direction": "input",
+      "location": {
+       "range": {
+        "end": {
+         "character": 17,
+         "line": 16
+        },
+        "start": {
+         "character": 12,
+         "line": 16
+        }
+       },
+       "uri": "test:///Top.sv"
+      },
+      "port": "clock",
+      "signals": [
+       "clock"
+      ]
+     },
+     {
+      "direction": "input",
+      "location": {
+       "range": {
+        "end": {
+         "character": 17,
+         "line": 17
+        },
+        "start": {
+         "character": 12,
+         "line": 17
+        }
+       },
+       "uri": "test:///Top.sv"
+      },
+      "port": "reset",
+      "signals": [
+       "reset"
+      ]
+     },
+     {
+      "direction": "input",
+      "location": {
+       "range": {
+        "end": {
+         "character": 20,
+         "line": 18
+        },
+        "start": {
+         "character": 12,
+         "line": 18
+        }
+       },
+       "uri": "test:///Top.sv"
+      },
+      "port": "io_a",
+      "signals": [
+       "in_0_x_0"
+      ]
+     },
+     {
+      "direction": "input",
+      "location": {
+       "range": {
+        "end": {
+         "character": 20,
+         "line": 19
+        },
+        "start": {
+         "character": 12,
+         "line": 19
+        }
+       },
+       "uri": "test:///Top.sv"
+      },
+      "port": "io_b",
+      "signals": [
+       "in_1_y_0"
+      ]
+     },
+     {
+      "direction": "output",
+      "location": {
+       "range": {
+        "end": {
+         "character": 13,
+         "line": 20
+        },
+        "start": {
+         "character": 12,
+         "line": 20
+        }
+       },
+       "uri": "test:///Top.sv"
+      },
+      "port": "out",
+      "signals": [
+       "w"
+      ]
+     }
+    ]
+   }
+  ],
+  "module": "Top",
+  "ports": [
+   {
+    "direction": "input",
+    "name": "clock"
+   },
+   {
+    "direction": "input",
+    "name": "reset"
+   },
+   {
+    "direction": "input",
+    "name": "in_0_x"
+   },
+   {
+    "direction": "input",
+    "name": "in_0_y"
+   },
+   {
+    "direction": "input",
+    "name": "in_1_x"
+   },
+   {
+    "direction": "input",
+    "name": "in_1_y"
+   },
+   {
+    "direction": "output",
+    "name": "out"
+   }
+  ],
+  "statements": [
+   {
+    "conditions": [],
+    "lhs": [
+     "in_0_x_0"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 21,
+       "line": 10
+      },
+      "start": {
+       "character": 13,
+       "line": 10
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "procedural": false,
+    "rhs": [
+     "in_0_x"
+    ]
+   },
+   {
+    "conditions": [],
+    "lhs": [
+     "in_0_y_0"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 21,
+       "line": 11
+      },
+      "start": {
+       "character": 13,
+       "line": 11
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "procedural": false,
+    "rhs": [
+     "in_0_y"
+    ]
+   },
+   {
+    "conditions": [],
+    "lhs": [
+     "in_1_x_0"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 21,
+       "line": 12
+      },
+      "start": {
+       "character": 13,
+       "line": 12
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "procedural": false,
+    "rhs": [
+     "in_1_x"
+    ]
+   },
+   {
+    "conditions": [],
+    "lhs": [
+     "in_1_y_0"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 21,
+       "line": 13
+      },
+      "start": {
+       "character": 13,
+       "line": 13
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "procedural": false,
+    "rhs": [
+     "in_1_y"
+    ]
+   },
+   {
+    "conditions": [],
+    "lhs": [
+     "out"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 16,
+       "line": 22
+      },
+      "start": {
+       "character": 9,
+       "line": 22
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "procedural": false,
+    "rhs": [
+     "w"
+    ]
+   }
+  ]
+ },
+ "[\"circt/moduleSymbols\",{\"module\":\"Adder\",\"textDocument\":{\"uri\":\"test:///Adder.sv\"}}]": {
+  "declarations": [
+   {
+    "location": {
+     "range": {
+      "end": {
+       "character": 16,
+       "line": 52
+      },
+      "start": {
+       "character": 13,
+       "line": 52
+      }
+     },
+     "uri": "test:///Adder.sv"
+    },
+    "name": "acc",
+    "sources": [
+     {
+      "column": 16,
+      "file": "src/Adder.scala",
+      "line": 9
+     }
+    ]
+   },
+   {
+    "location": {
+     "range": {
+      "end": {
+       "character": 16,
+       "line": 53
+      },
+      "start": {
+       "character": 13,
+       "line": 53
+      }
+     },
+     "uri": "test:///Adder.sv"
+    },
+    "name": "sum",
+    "sources": [
+     {
+      "column": 19,
+      "file": "src/Adder.scala",
+      "line": 10
+     }
+    ]
+   },
+   {
+    "location": {
+     "range": {
+      "end": {
+       "character": 36,
+       "line": 61
+      },
+      "start": {
+       "character": 29,
+       "line": 61
+      }
+     },
+     "uri": "test:///Adder.sv"
+    },
+    "name": "_RANDOM",
+    "sources": [
+     {
+      "column": 7,
+      "file": "src/Adder.scala",
+      "line": 5
+     }
+    ]
+   }
+  ],
+  "module": "Adder",
+  "ports": [
+   {
+    "direction": "input",
+    "location": {
+     "range": {
+      "end": {
+       "character": 20,
+       "line": 45
+      },
+      "start": {
+       "character": 15,
+       "line": 45
+      }
+     },
+     "uri": "test:///Adder.sv"
+    },
+    "name": "clock",
+    "sources": [
+     {
+      "column": 7,
+      "file": "src/Adder.scala",
+      "line": 5
+     }
+    ]
+   },
+   {
+    "direction": "input",
+    "location": {
+     "range": {
+      "end": {
+       "character": 20,
+       "line": 46
+      },
+      "start": {
+       "character": 15,
+       "line": 46
+      }
+     },
+     "uri": "test:///Adder.sv"
+    },
+    "name": "reset",
+    "sources": [
+     {
+      "column": 7,
+      "file": "src/Adder.scala",
+      "line": 5
+     }
+    ]
+   },
+   {
+    "direction": "input",
+    "location": {
+     "range": {
+      "end": {
+       "character": 19,
+       "line": 47
+      },
+      "start": {
+       "character": 15,
+       "line": 47
+      }
+     },
+     "uri": "test:///Adder.sv"
+    },
+    "name": "io_a",
+    "sources": [
+     {
+      "column": 14,
+      "file": "src/Adder.scala",
+      "line": 6
+     }
+    ]
+   },
+   {
+    "direction": "input",
+    "location": {
+     "range": {
+      "end": {
+       "character": 19,
+       "line": 48
+      },
+      "start": {
+       "character": 15,
+       "line": 48
+      }
+     },
+     "uri": "test:///Adder.sv"
+    },
+    "name": "io_b",
+    "sources": [
+     {
+      "column": 14,
+      "file": "src/Adder.scala",
+      "line": 6
+     }
+    ]
+   },
+   {
+    "direction": "output",
+    "location": {
+     "range": {
+      "end": {
+       "character": 18,
+       "line": 49
+      },
+      "start": {
+       "character": 15,
+       "line": 49
+      }
+     },
+     "uri": "test:///Adder.sv"
+    },
+    "name": "out",
+    "sources": [
+     {
+      "column": 15,
+      "file": "src/Adder.scala",
+      "line": 7
+     }
+    ]
+   }
+  ]
+ },
+ "[\"circt/moduleSymbols\",{\"module\":\"Nope\",\"textDocument\":{\"uri\":\"test:///Top.sv\"}}]": null,
+ "[\"circt/moduleSymbols\",{\"module\":\"Top\",\"textDocument\":{\"uri\":\"test:///Top.sv\"}}]": {
+  "declarations": [
+   {
+    "location": {
+     "range": {
+      "end": {
+       "character": 21,
+       "line": 10
+      },
+      "start": {
+       "character": 13,
+       "line": 10
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "name": "in_0_x_0",
+    "sources": [
+     {
+      "column": 7,
+      "file": "src/Top.scala",
+      "line": 3
+     }
+    ]
+   },
+   {
+    "location": {
+     "range": {
+      "end": {
+       "character": 21,
+       "line": 11
+      },
+      "start": {
+       "character": 13,
+       "line": 11
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "name": "in_0_y_0",
+    "sources": [
+     {
+      "column": 7,
+      "file": "src/Top.scala",
+      "line": 3
+     }
+    ]
+   },
+   {
+    "location": {
+     "range": {
+      "end": {
+       "character": 21,
+       "line": 12
+      },
+      "start": {
+       "character": 13,
+       "line": 12
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "name": "in_1_x_0",
+    "sources": [
+     {
+      "column": 7,
+      "file": "src/Top.scala",
+      "line": 3
+     }
+    ]
+   },
+   {
+    "location": {
+     "range": {
+      "end": {
+       "character": 21,
+       "line": 13
+      },
+      "start": {
+       "character": 13,
+       "line": 13
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "name": "in_1_y_0",
+    "sources": [
+     {
+      "column": 7,
+      "file": "src/Top.scala",
+      "line": 3
+     }
+    ]
+   },
+   {
+    "location": {
+     "range": {
+      "end": {
+       "character": 14,
+       "line": 14
+      },
+      "start": {
+       "character": 13,
+       "line": 14
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "name": "w",
+    "sources": [
+     {
+      "column": 15,
+      "file": "src/Top.scala",
+      "line": 10
+     }
+    ]
+   }
+  ],
+  "module": "Top",
+  "ports": [
+   {
+    "direction": "input",
+    "location": {
+     "range": {
+      "end": {
+       "character": 20,
+       "line": 1
+      },
+      "start": {
+       "character": 15,
+       "line": 1
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "name": "clock",
+    "sources": [
+     {
+      "column": 7,
+      "file": "src/Top.scala",
+      "line": 3
+     }
+    ]
+   },
+   {
+    "direction": "input",
+    "location": {
+     "range": {
+      "end": {
+       "character": 20,
+       "line": 2
+      },
+      "start": {
+       "character": 15,
+       "line": 2
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "name": "reset",
+    "sources": [
+     {
+      "column": 7,
+      "file": "src/Top.scala",
+      "line": 3
+     }
+    ]
+   },
+   {
+    "direction": "input",
+    "location": {
+     "range": {
+      "end": {
+       "character": 21,
+       "line": 3
+      },
+      "start": {
+       "character": 15,
+       "line": 3
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "name": "in_0_x",
+    "sources": [
+     {
+      "column": 14,
+      "file": "src/Top.scala",
+      "line": 4
+     }
+    ]
+   },
+   {
+    "direction": "input",
+    "location": {
+     "range": {
+      "end": {
+       "character": 21,
+       "line": 4
+      },
+      "start": {
+       "character": 15,
+       "line": 4
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "name": "in_0_y",
+    "sources": [
+     {
+      "column": 14,
+      "file": "src/Top.scala",
+      "line": 4
+     }
+    ]
+   },
+   {
+    "direction": "input",
+    "location": {
+     "range": {
+      "end": {
+       "character": 21,
+       "line": 5
+      },
+      "start": {
+       "character": 15,
+       "line": 5
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "name": "in_1_x",
+    "sources": [
+     {
+      "column": 14,
+      "file": "src/Top.scala",
+      "line": 4
+     }
+    ]
+   },
+   {
+    "direction": "input",
+    "location": {
+     "range": {
+      "end": {
+       "character": 21,
+       "line": 6
+      },
+      "start": {
+       "character": 15,
+       "line": 6
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "name": "in_1_y",
+    "sources": [
+     {
+      "column": 14,
+      "file": "src/Top.scala",
+      "line": 4
+     }
+    ]
+   },
+   {
+    "direction": "output",
+    "location": {
+     "range": {
+      "end": {
+       "character": 18,
+       "line": 7
+      },
+      "start": {
+       "character": 15,
+       "line": 7
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "name": "out",
+    "sources": [
+     {
+      "column": 15,
+      "file": "src/Top.scala",
+      "line": 5
+     }
+    ]
+   }
+  ]
+ },
+ "initialize": {
+  "moduleConnectivityProvider": true,
+  "reservedWords": [
+   "accept_on",
+   "alias",
+   "always",
+   "always_comb",
+   "always_ff",
+   "always_latch",
+   "and",
+   "assert",
+   "assign",
+   "assume",
+   "attribute",
+   "automatic",
+   "before",
+   "begin",
+   "bind",
+   "bins",
+   "binsof",
+   "bit",
+   "break",
+   "buf",
+   "bufif0",
+   "bufif1",
+   "byte",
+   "case",
+   "casex",
+   "casez",
+   "cell",
+   "chandle",
+   "checker",
+   "class",
+   "clocking",
+   "cmos",
+   "config",
+   "const",
+   "constraint",
+   "context",
+   "continue",
+   "cover",
+   "covergroup",
+   "coverpoint",
+   "cross",
+   "deassign",
+   "default",
+   "defparam",
+   "design",
+   "disable",
+   "dist",
+   "do",
+   "edge",
+   "else",
+   "end",
+   "endattribute",
+   "endcase",
+   "endchecker",
+   "endclass",
+   "endclocking",
+   "endconfig",
+   "endfunction",
+   "endgenerate",
+   "endgroup",
+   "endinterface",
+   "endmodule",
+   "endpackage",
+   "endprimitive",
+   "endprogram",
+   "endproperty",
+   "endspecify",
+   "endsequence",
+   "endtable",
+   "endtask",
+   "enum",
+   "event",
+   "eventually",
+   "expect",
+   "export",
+   "extends",
+   "extern",
+   "final",
+   "first_match",
+   "for",
+   "force",
+   "foreach",
+   "forever",
+   "fork",
+   "forkjoin",
+   "function",
+   "generate",
+   "genvar",
+   "global",
+   "highz0",
+   "highz1",
+   "if",
+   "iff",
+   "ifnone",
+   "ignore_bins",
+   "illegal_bins",
+   "implements",
+   "implies",
+   "import",
+   "incdir",
+   "include",
+   "initial",
+   "initvar",
+   "inout",
+   "input",
+   "inside",
+   "instance",
+   "int",
+   "integer",
+   "interconnect",
+   "interface",
+   "intersect",
+   "join",
+   "join_any",
+   "join_none",
+   "large",
+   "let",
+   "liblist",
+   "library",
+   "local",
+   "localparam",
+   "logic",
+   "longint",
+   "macromodule",
+   "matches",
+   "medium",
+   "modport",
+   "module",
+   "nand",
+   "negedge",
+   "nettype",
+   "new",
+   "nexttime",
+   "nmos",
+   "nor",
+   "noshowcancelled",
+   "not",
+   "notif0",
+   "notif1",
+   "null",
+   "or",
+   "output",
+   "package",
+   "packed",
+   "parameter",
+   "pmos",
+   "posedge",
+   "primitive",
+   "priority",
+   "program",
+   "property",
+   "protected",
+   "pull0",
+   "pull1",
+   "pulldown",
+   "pullup",
+   "pulsestyle_onevent",
+   "pulsestyle_ondetect",
+   "pure",
+   "rand",
+   "randc",
+   "randcase",
+   "randsequence",
+   "rcmos",
+   "real",
+   "realtime",
+   "ref",
+   "reg",
+   "reject_on",
+   "release",
+   "repeat",
+   "restrict",
+   "return",
+   "rnmos",
+   "rpmos",
+   "rtran",
+   "rtranif0",
+   "rtranif1",
+   "s_always",
+   "s_eventually",
+   "s_nexttime",
+   "s_until",
+   "s_until_with",
+   "scalared",
+   "sequence",
+   "shortint",
+   "shortreal",
+   "showcancelled",
+   "signed",
+   "small",
+   "soft",
+   "solve",
+   "specify",
+   "specparam",
+   "static",
+   "strength",
+   "string",
+   "strong",
+   "strong0",
+   "strong1",
+   "struct",
+   "super",
+   "supply0",
+   "supply1",
+   "sync_accept_on",
+   "sync_reject_on",
+   "table",
+   "tagged",
+   "task",
+   "this",
+   "throughout",
+   "time",
+   "timeprecision",
+   "timeunit",
+   "tran",
+   "tranif0",
+   "tranif1",
+   "tri",
+   "tri0",
+   "tri1",
+   "triand",
+   "trior",
+   "trireg",
+   "type",
+   "typedef",
+   "union",
+   "unique",
+   "unique0",
+   "unsigned",
+   "until",
+   "until_with",
+   "untyped",
+   "use",
+   "uwire",
+   "var",
+   "vectored",
+   "virtual",
+   "void",
+   "wait",
+   "wait_order",
+   "wand",
+   "weak",
+   "weak0",
+   "weak1",
+   "while",
+   "wildcard",
+   "wire",
+   "with",
+   "within",
+   "wor",
+   "xnor",
+   "xor",
+   "INIT_RANDOM",
+   "INIT_RANDOM_PROLOG_",
+   "PRINTF_COND",
+   "PRINTF_COND_",
+   "STOP_COND",
+   "STOP_COND_",
+   "RANDOM",
+   "RANDOMIZE",
+   "RANDOMIZE_DELAY",
+   "RANDOMIZE_GARBAGE_ASSIGN",
+   "RANDOMIZE_INVALID_ASSIGN",
+   "RANDOMIZE_REG_INIT",
+   "RANDOMIZE_MEM_INIT",
+   "SYNTHESIS",
+   "PRINTF_COND",
+   "VCS",
+   "ENABLE_INITIAL_REG_"
+  ],
+  "signalDriversProvider": true,
+  "sourceLocationsProvider": true
+ }
+}

@@ -229,9 +229,6 @@ exports.run = async function () {
   }
 
   // Drivers / loads, from the server or the Verilog-text fallback.
-  const source = await chisel.connectivitySource()
-  assert.equal(source, process.env.CHISEL_E2E_EXPECT_CONNECTIVITY)
-  log(`drivers/loads source: ${source}`)
   async function addedBy(event, variable) {
     const before = (await itemNames(session)).length
     chisel.onEvent(session, { type: 'event', event, variable })
@@ -251,7 +248,7 @@ exports.run = async function () {
 
   // Show driver: the statement driving a signal at the cursor time, decided
   // by circt-verilog-lsp-server with the values Surfer reports.
-  if (source === 'circt-verilog-lsp-server') {
+  {
     const DUT = 'TOP.FangShanTestBench.dut'
     const showDriver = async (variable, timestamp) => {
       const before = chisel.lastShowDriver

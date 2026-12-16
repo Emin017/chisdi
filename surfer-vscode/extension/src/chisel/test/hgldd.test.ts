@@ -1,11 +1,9 @@
 // Run with: npm run test:chisel  (plain node:test, no VS Code needed)
 import { test, describe, before } from 'node:test'
 import * as assert from 'node:assert/strict'
-import * as fs from 'fs'
 import * as path from 'path'
 import { loadHgldd } from '../hgldd/load'
 import { HglddIndex, waveformPath } from '../hgldd/index'
-import { findSvDeclaration, parseLocationComment } from '../hgldd/svsource'
 
 import { FIXTURES, FANGSHAN_FIXTURES, needsFangshan } from './fixtures'
 
@@ -112,42 +110,6 @@ describe('small design (Top instantiates Adder as add0)', () => {
       [['Top', ['add0']]]
     )
     assert.equal(waveformPath(['TOP', 'tb', 'dut'], locs[0].path, 'acc'), 'TOP.tb.dut.add0.acc')
-  })
-})
-
-describe('Verilog declaration fallback', () => {
-  const sv = fs.readFileSync(path.join(FIXTURES, 'small/sv/Top.sv'), 'utf8')
-  const adder = fs.readFileSync(path.join(FIXTURES, 'small/sv/Adder.sv'), 'utf8')
-
-  test('finds ports in the module header, including continuation lines', () => {
-    assert.deepEqual(findSvDeclaration(sv, 'Top', 'in_0_x'), {
-      line: 4,
-      sources: [{ file: 'src/Top.scala', beginLine: 4, beginColumn: 14 }],
-    })
-    assert.equal(findSvDeclaration(sv, 'Top', 'reset')!.line, 3)
-    assert.equal(findSvDeclaration(sv, 'Top', 'out')!.line, 8)
-  })
-
-  test('finds wires and regs in the body', () => {
-    assert.equal(findSvDeclaration(sv, 'Top', 'w')!.sources[0].beginLine, 10)
-    assert.equal(findSvDeclaration(adder, 'Adder', 'sum')!.sources[0].beginLine, 10)
-    assert.equal(findSvDeclaration(adder, 'Adder', 'acc')!.sources[0].beginLine, 9)
-  })
-
-  test('returns undefined for unknown signals and modules', () => {
-    assert.equal(findSvDeclaration(sv, 'Top', 'nope'), undefined)
-    assert.equal(findSvDeclaration(sv, 'Nope', 'w'), undefined)
-  })
-
-  test('parses both comment styles, with continuation chunks and column sets', () => {
-    assert.deepEqual(parseLocationComment('src/Top.scala:3:7, :10:15'), [
-      { file: 'src/Top.scala', beginLine: 3, beginColumn: 7 },
-      { file: 'src/Top.scala', beginLine: 10, beginColumn: 15 },
-    ])
-    assert.deepEqual(parseLocationComment('@[a.mlir:2:{24,25}, b.mlir:1:1]'), [
-      { file: 'a.mlir', beginLine: 2, beginColumn: 24 },
-      { file: 'b.mlir', beginLine: 1, beginColumn: 1 },
-    ])
   })
 })
 

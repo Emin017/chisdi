@@ -1,0 +1,151 @@
+// A language server run as a child process and spoken to over stdio with
+// JSON-RPC.  Free of `vscode` imports, so it works in unit tests and needs no
+// language-client dependency.
+import { ChildProcess, spawn } from 'child_process'
+
+export interface LspProcessOptions {
+  /** Executable and its arguments. */
+  command: string
+  args: string[]
+  cwd?: string
+  /** Name for messages, e.g. `circt-verilog-lsp-server`. */
+  name: string
+  log?: (msg: string) => void
+  timeoutMs?: number
+}
+
+/** Sends a request and returns its result; tests replace this with recorded
+ *  replies. */
+export type Requester = (method: string, params: unknown) => Promise<unknown>
+
+export class LspProcess {
+  private buffer = Buffer.alloc(0)
+  private nextId = 1
+  private readonly pending = new Map<
+    number,
+    { resolve: (v: unknown) => void; reject: (e: Error) => void }
+  >()
+  private exited = false
+  private stderrTail = ''
+  private readonly proc: ChildProcess
+
+  private constructor(private readonly options: LspProcessOptions) {
+    this.proc = spawn(options.command, options.args, {
+      cwd: options.cwd,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    this.proc.stdout!.on('data', (d: Buffer) => this.onData(d))
+    this.proc.stderr!.on('data', (d: Buffer) => {
+      this.stderrTail = (this.stderrTail + d.toString()).slice(-4000)
+    })
+    const fail = (why: string) => {
+      this.exited = true
+      for (const p of this.pending.values()) {
+        p.reject(
+          new Error(
+            `${options.name} ${why}${this.stderrTail ? `: ${this.stderrTail.slice(-500)}` : ''}`
+          )
+        )
+      }
+      this.pending.clear()
+    }
+    this.proc.on('error', (e) => fail(`failed to start (${e.message})`))
+    this.proc.on('exit', (code, signal) => fail(`exited (${signal ?? code})`))
+  }
+
+  /** Starts the server and returns it with the `experimental` part of its
+   *  capabilities. */
+  static async start(
+    options: LspProcessOptions
+  ): Promise<{ server: LspProcess; experimental: Record<string, unknown> }> {
+    const server = new LspProcess(options)
+    const init = (await server.request('initialize', {
+      processId: process.pid,
+      rootUri: null,
+      capabilities: {},
+    })) as {
+      capabilities?: { experimental?: Record<string, unknown> }
+    }
+    server.notify('initialized', {})
+    return { server, experimental: init?.capabilities?.experimental ?? {} }
+  }
+
+  notify(method: string, params: unknown): void {
+    this.write({ jsonrpc: '2.0', method, params })
+  }
+
+  request(method: string, params: unknown): Promise<unknown> {
+    if (this.exited) {
+      return Promise.reject(new Error(`${this.options.name} is not running`))
+    }
+    const id = this.nextId++
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        reject(new Error(`${method}: no reply from ${this.options.name}`))
+      }, this.options.timeoutMs ?? 30000)
+      this.pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer)
+          resolve(v)
+        },
+        reject: (e) => {
+          clearTimeout(timer)
+          reject(e)
+        },
+      })
+      this.write({ jsonrpc: '2.0', id, method, params })
+    })
+  }
+
+  dispose(): void {
+    if (!this.exited) {
+      this.notify('exit', null)
+      this.proc.kill()
+    }
+  }
+
+  private write(msg: object) {
+    const body = Buffer.from(JSON.stringify(msg), 'utf8')
+    this.proc.stdin!.write(
+      Buffer.concat([Buffer.from(`Content-Length: ${body.length}\r\n\r\n`), body])
+    )
+  }
+
+  private onData(chunk: Buffer) {
+    this.buffer = Buffer.concat([this.buffer, chunk])
+    for (;;) {
+      const sep = this.buffer.indexOf('\r\n\r\n')
+      if (sep < 0) {
+        return
+      }
+      const header = /Content-Length:\s*(\d+)/i.exec(this.buffer.subarray(0, sep).toString())
+      if (!header) {
+        // Not a header we understand; drop it rather than stalling forever.
+        this.buffer = this.buffer.subarray(sep + 4)
+        continue
+      }
+      const len = Number(header[1])
+      if (this.buffer.length < sep + 4 + len) {
+        return
+      }
+      const body = this.buffer.subarray(sep + 4, sep + 4 + len).toString('utf8')
+      this.buffer = this.buffer.subarray(sep + 4 + len)
+      let msg: { id?: number; result?: unknown; error?: { message: string }; method?: string }
+      try {
+        msg = JSON.parse(body)
+      } catch {
+        continue
+      }
+      if (msg.id !== undefined && msg.method === undefined) {
+        const p = this.pending.get(msg.id)
+        this.pending.delete(msg.id)
+        if (msg.error) {
+          p?.reject(new Error(msg.error.message))
+        } else {
+          p?.resolve(msg.result)
+        }
+      }
+    }
+  }
+}

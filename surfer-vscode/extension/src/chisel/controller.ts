@@ -6,12 +6,12 @@ import { HglddIndex, SourceHit, waveformPath } from './hgldd/index'
 import { loadHgldd } from './hgldd/load'
 import { HglddModule, SourceRange } from './hgldd/types'
 import { BridgeCommand, wcpBridgeScript } from './bridgeScript'
-import { ConnectivityProvider, HierarchyConnectivity, SvConnectivity } from './connectivity/svConnectivity'
-import { DriverQuery, VerilogLspClient } from './connectivity/verilogLsp'
+import { ConnectivityProvider, HierarchyConnectivity } from './connectivity/hierarchy'
+import { DriverQuery, VerilogLspClient, VerilogSources } from './connectivity/verilogLsp'
 import { ActiveDriver, DriverResult, DriverStep, ValueSource } from './connectivity/activeDriver'
 import { SourceResolver } from './sourceResolver'
 import { Candidate, LineSignals, SourceLocator } from './sourceLocations'
-import { FirrtlLocations, parseFirrtl } from './firrtl/firrtlLocations'
+import { FirrtlLspClient } from './firrtl/firrtlLsp'
 import { BundleGrouper, GroupInfo, Placement, bundleTitle } from './grouping'
 import { BundleNode, bundleOf, bundleSignals, moduleContents } from './hgldd/bundles'
 import { ScalaSources } from './scalaBundles'
@@ -21,6 +21,14 @@ import { TcpWcpListener } from './wcp/tcp'
 import { WcpEvent } from './wcp/protocol'
 
 const CONFIG = 'surfer.chisel'
+
+/** Without circt-verilog-lsp-server: nothing is known about the Verilog. */
+const NO_CONNECTIVITY: ConnectivityProvider = { drivers: async () => [], loads: async () => [] }
+const NO_VERILOG_SOURCES: VerilogSources = {
+  symbols: async () => undefined,
+  uses: async () => [],
+  signalsAt: async () => [],
+}
 
 /** Handle returned to the waveform editor for one webview. */
 export interface WebviewAttachment {
@@ -38,7 +46,15 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
   private readonly sessions = new Set<WaveSession>()
   private activeSession?: WaveSession
   private indexPromise?: Promise<HglddIndex | undefined>
-  private connectivity?: { index: HglddIndex; provider: Promise<ConnectivityProvider>; client?: VerilogLspClient }
+  /** The language servers for the current debug info.  A client is recorded
+   *  as soon as it starts, so that a reload during startup still disposes it. */
+  private servers?: {
+    index: HglddIndex
+    verilog: Promise<VerilogLspClient | undefined>
+    firrtl: Promise<FirrtlLspClient | undefined>
+    started: { verilog?: VerilogLspClient; firrtl?: FirrtlLspClient }
+  }
+  private connectivity?: { client: VerilogLspClient; provider: ConnectivityProvider }
   /** Driver queries of the current server, whose replies it caches. */
   private driverQuery?: { client: VerilogLspClient; query: DriverQuery }
   /** The last "Show driver" result, for tests and diagnostics. */
@@ -166,7 +182,7 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
 
   dispose(): void {
     clearTimeout(this.reloadTimer)
-    this.dropConnectivity()
+    this.dropServers()
     this.sessions.forEach((s) => s.dispose())
     this.watchers.forEach((w) => w.dispose())
     this.disposables.forEach((d) => d.dispose())
@@ -500,9 +516,8 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
 
   // ---------------------------------------------------------------- drivers / loads
 
-  /** Adds the drivers or loads of a waveform signal.  Connectivity comes
-   *  from the emitted Verilog (see connectivity/svConnectivity.ts), a stopgap
-   *  until circt-verilog-lsp-server can answer it. */
+  /** Adds the drivers or loads of a waveform signal, as
+   *  circt-verilog-lsp-server describes the emitted Verilog. */
   private async addConnected(session: WaveSession, variable: string, dir: 'drivers' | 'loads'): Promise<void> {
     const index = await this.getIndex()
     if (!index) {
@@ -542,12 +557,8 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
     if (res.instancePath.length > 0) {
       session.learnedRootScope = res.rootScope
     }
-    await this.getConnectivity(index)
-    const client = this.connectivity?.client
-    if (!client?.supportsSignalDrivers) {
-      void vscode.window.showInformationMessage(
-        'Surfer: "Show driver" needs circt-verilog-lsp-server with circt/signalDrivers (set surfer.chisel.verilogLspPath). "Add drivers" lists all drivers.'
-      )
+    const client = await this.getVerilogServer(index)
+    if (!client) {
       return
     }
     if (!(await session.canGetValues())) {
@@ -587,7 +598,7 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
       this.log(`show driver of ${variable} @ ${time}: ${result.reason}`)
       const candidates: Candidate[] = []
       for (const c of result.candidates) {
-        candidates.push(...(await locator.statementLocations(c.file, c.line, 'driven', name(c.at))))
+        candidates.push(...locator.sourceCandidates(c.sources, 'driven', name(c.at)))
       }
       void vscode.window.showInformationMessage(`Surfer: cannot tell the active driver of ${res.signal}: ${result.reason}`)
       if (candidates.length > 0) {
@@ -603,7 +614,7 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
       step.decisions.length > 0 ? ` (${step.decisions.join(', ')})` : ''
     }`
     vscode.window.setStatusBarMessage(`Surfer: ${summary}${result.note ? `; ${result.note}` : ''}`, 15000)
-    const scala = await locator.statementLocations(step.file, step.line, 'driven', summary)
+    const scala = locator.sourceCandidates(step.sources, 'driven', summary)
     if (scala.length === 0) {
       // Only generated or library code: show the Verilog statement itself.
       await this.reveal(step.file, { file: step.file, beginLine: step.line })
@@ -615,48 +626,57 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
     }
   }
 
-  /** Connectivity from circt-verilog-lsp-server when
-   *  `surfer.chisel.verilogLspPath` is set and the server supports it;
-   *  otherwise from the emitted Verilog text (the stopgap). */
-  private getConnectivity(index: HglddIndex): Promise<ConnectivityProvider> {
-    if (this.connectivity?.index !== index) {
-      this.dropConnectivity()
-      // The client is recorded on the entry as soon as it starts, so that a
-      // reload during startup still disposes it.
-      const holder: { client?: VerilogLspClient } = {}
-      const provider = this.startLspConnectivity(index, holder).then(
-        (p) => p ?? this.svConnectivity(index),
-        (err) => {
-          this.log(`circt-verilog-lsp-server unavailable, using the Verilog-text fallback: ${err instanceof Error ? err.message : err}`)
-          return this.svConnectivity(index)
-        }
-      )
-      this.connectivity = {
-        index,
-        provider,
-        get client() {
-          return holder.client
-        },
-      }
+  /** Drivers and loads from circt-verilog-lsp-server; nothing without it. */
+  private async getConnectivity(index: HglddIndex): Promise<ConnectivityProvider> {
+    const client = await this.getVerilogServer(index)
+    if (!client) {
+      return NO_CONNECTIVITY
+    }
+    if (this.connectivity?.client !== client) {
+      this.connectivity = { client, provider: new HierarchyConnectivity(index, client.netsLoader((m) => this.svFileOf(m))) }
     }
     return this.connectivity.provider
   }
 
-  private svConnectivity(index: HglddIndex): ConnectivityProvider {
-    return new SvConnectivity(index, async (m) => {
-      const sv = this.svFileOf(m)
-      return sv ? { file: sv, text: await fs.readFile(sv, 'utf8') } : undefined
-    })
+  private getServers(index: HglddIndex) {
+    if (this.servers?.index !== index) {
+      this.dropServers()
+      const started: { verilog?: VerilogLspClient; firrtl?: FirrtlLspClient } = {}
+      const verilog = this.startVerilogServer(index).then(
+        (client) => (started.verilog = client),
+        (err) => this.serverMissing(`circt-verilog-lsp-server: ${err instanceof Error ? err.message : err}`)
+      )
+      const firrtl = this.startFirrtlServer().then(
+        (client) => (started.firrtl = client),
+        (err) => this.serverMissing(`circt-firrtl-lsp-server: ${err instanceof Error ? err.message : err}`)
+      )
+      this.servers = { index, verilog, firrtl, started }
+    }
+    return this.servers
   }
 
-  private async startLspConnectivity(
-    index: HglddIndex,
-    entry: { client?: VerilogLspClient }
-  ): Promise<ConnectivityProvider | undefined> {
+  /** circt-verilog-lsp-server for the current debug info: drivers/loads,
+   *  "Show driver" and source locations from the Verilog need it. */
+  private getVerilogServer(index: HglddIndex): Promise<VerilogLspClient | undefined> {
+    return this.getServers(index).verilog
+  }
+
+  /** circt-firrtl-lsp-server over `surfer.chisel.firrtlPaths`, when set. */
+  private getFirrtlServer(index: HglddIndex): Promise<FirrtlLspClient | undefined> {
+    return this.getServers(index).firrtl
+  }
+
+  private serverMissing(message: string): undefined {
+    this.log(message)
+    void vscode.window.showErrorMessage(`Surfer: ${message}`)
+    return undefined
+  }
+
+  private async startVerilogServer(index: HglddIndex): Promise<VerilogLspClient> {
     const cfg = vscode.workspace.getConfiguration(CONFIG)
     const server = cfg.get<string>('verilogLspPath', '').trim()
     if (!server) {
-      return undefined
+      throw new Error('set surfer.chisel.verilogLspPath; drivers/loads, "Show driver" and source locations from the Verilog need it')
     }
     const configured = cfg.get<string>('verilogCommandFile', '').trim()
     const rootSv = index.roots().map((m) => this.svFileOf(m)).find((f) => f !== undefined)
@@ -666,32 +686,63 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
     }
     await fs.access(commandFile)
     const client = await VerilogLspClient.start({ server: this.expand(server), commandFile, log: (m) => this.log(m) })
-    entry.client = client
-    if (!client.supportsConnectivity) {
+    if (!client.supportsConnectivity || !client.supportsSignalDrivers || !client.supportsSourceLocations) {
       client.dispose()
-      entry.client = undefined
-      throw new Error(`${server} does not support circt/moduleConnectivity`)
+      throw new Error(`${server} is too old: build it from the verilog-lsp-connectivity branch of the CIRCT fork`)
     }
-    this.log(`drivers/loads from circt-verilog-lsp-server (${commandFile})`)
-    return new HierarchyConnectivity(index, client.netsLoader((m) => this.svFileOf(m)))
+    this.log(`circt-verilog-lsp-server ready (${commandFile})`)
+    return client
+  }
+
+  private async startFirrtlServer(): Promise<FirrtlLspClient | undefined> {
+    const cfg = vscode.workspace.getConfiguration(CONFIG)
+    const paths = cfg.get<string[]>('firrtlPaths', []).map((p) => this.expand(p))
+    if (paths.length === 0) {
+      return undefined
+    }
+    const files: string[] = []
+    const collect = async (p: string, depth: number): Promise<void> => {
+      const st = await fs.stat(p).catch(() => undefined)
+      if (st?.isFile() && p.endsWith('.fir')) {
+        files.push(p)
+      } else if (st?.isDirectory() && depth < 8) {
+        for (const e of await fs.readdir(p)) {
+          await collect(path.join(p, e), depth + 1)
+        }
+      }
+    }
+    for (const p of paths) {
+      await collect(p, 0)
+    }
+    if (files.length === 0) {
+      void vscode.window.showWarningMessage(`Surfer: no *.fir files found in ${paths.join(', ')}`)
+      return undefined
+    }
+    const server = cfg.get<string>('firrtlLspPath', '').trim()
+    if (!server) {
+      throw new Error('set surfer.chisel.firrtlLspPath to read surfer.chisel.firrtlPaths')
+    }
+    const client = await FirrtlLspClient.start({ server: this.expand(server), firFiles: files, log: (m) => this.log(m) })
+    this.log(`circt-firrtl-lsp-server read ${files.length} FIRRTL file(s) (${client.modules} modules) from ${paths.join(', ')}`)
+    return client
   }
 
   private svFileOf(module: { hdl?: SourceRange }): string | undefined {
     return module.hdl && this.getResolver().resolve(module.hdl.file)?.file
   }
 
-  private dropConnectivity() {
-    this.connectivity?.client?.dispose()
-    this.connectivity = undefined
-  }
-
-  /** Which source answers drivers/loads for the current debug info. */
-  async connectivitySource(): Promise<'circt-verilog-lsp-server' | 'verilog-text' | undefined> {
-    const index = await this.getIndex()
-    if (!index) {
-      return undefined
+  private dropServers() {
+    if (this.servers) {
+      const { started, verilog, firrtl } = this.servers
+      started.verilog?.dispose()
+      started.firrtl?.dispose()
+      // Servers still starting are stopped once they have.
+      void verilog.then((c) => c?.dispose())
+      void firrtl.then((c) => c?.dispose())
     }
-    return (await this.getConnectivity(index)) instanceof SvConnectivity ? 'verilog-text' : 'circt-verilog-lsp-server'
+    this.servers = undefined
+    this.connectivity = undefined
+    this.driverQuery = undefined
   }
 
   // ---------------------------------------------------------------- source -> waveform
@@ -947,47 +998,19 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
     return session
   }
 
-  /** Source locations for the current debug info, including the FIRRTL text
-   *  from `surfer.chisel.firrtlPaths` when set. */
+  /** Source locations for the current debug info: the Verilog from
+   *  circt-verilog-lsp-server, and the FIRRTL from circt-firrtl-lsp-server
+   *  when `surfer.chisel.firrtlPaths` is set. */
   private getLocator(index: HglddIndex): Promise<SourceLocator> {
     if (this.locator?.index !== index) {
-      const locator = this.loadFirrtl().then(
-        (firrtl) => new SourceLocator(index, this.getResolver(), firrtl, (f) => fs.readFile(f, 'utf8'))
-      )
+      const locator = (async () => {
+        const [verilog, firrtl] = await Promise.all([this.getVerilogServer(index), this.getFirrtlServer(index)])
+        const sources = verilog ? verilog.verilogSources(() => index.modules.values(), (m) => this.svFileOf(m)) : NO_VERILOG_SOURCES
+        return new SourceLocator(index, this.getResolver(), sources, firrtl)
+      })()
       this.locator = { index, locator }
     }
     return this.locator.locator
-  }
-
-  private async loadFirrtl(): Promise<FirrtlLocations | undefined> {
-    const paths = vscode.workspace
-      .getConfiguration(CONFIG)
-      .get<string[]>('firrtlPaths', [])
-      .map((p) => this.expand(p))
-    if (paths.length === 0) {
-      return undefined
-    }
-    const files: string[] = []
-    const collect = async (p: string, depth: number): Promise<void> => {
-      const st = await fs.stat(p).catch(() => undefined)
-      if (st?.isFile() && p.endsWith('.fir')) {
-        files.push(p)
-      } else if (st?.isDirectory() && depth < 8) {
-        for (const e of await fs.readdir(p)) {
-          await collect(path.join(p, e), depth + 1)
-        }
-      }
-    }
-    for (const p of paths) {
-      await collect(p, 0)
-    }
-    const parsed = await Promise.all(files.map(async (f) => parseFirrtl(await fs.readFile(f, 'utf8'))))
-    const firrtl = new FirrtlLocations(parsed)
-    this.log(`loaded ${files.length} FIRRTL file(s) (${firrtl.modules.size} modules) from ${paths.join(', ')}`)
-    if (files.length === 0) {
-      void vscode.window.showWarningMessage(`Surfer: no *.fir files found in ${paths.join(', ')}`)
-    }
-    return firrtl
   }
 
   private getIndex(): Promise<HglddIndex | undefined> {
@@ -1030,7 +1053,7 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
     this.resolver = undefined
     this.locator = undefined
     this.scala = undefined
-    this.dropConnectivity()
+    this.dropServers()
     this.watchDebugInfo()
     // Variable lists show bundles of the debug info that was just dropped.
     for (const session of this.sessions) {

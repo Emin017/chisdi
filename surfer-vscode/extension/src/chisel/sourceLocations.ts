@@ -2,22 +2,24 @@
 // line, from three sources of decreasing precision:
 //
 //  1. HGLDD variables (where a `val` is declared);
-//  2. the FIRRTL text, when configured: every connect/node/when with its
-//     Scala line, including plain connections such as
-//     `alu.io.input.rs1 := ...`, which firtool drops from its output;
-//  3. the `// file:line` comments firtool puts on Verilog statements.
+//  2. the FIRRTL statements, from circt-firrtl-lsp-server when FIRRTL files
+//     are configured: every connect/node/when with its Scala line, including
+//     plain connections such as `alu.io.input.rs1 := ...`, which firtool
+//     drops from its output;
+//  3. the `// file:line` comments firtool puts on Verilog statements, from
+//     circt-verilog-lsp-server.
 //
 // "Precise" means a line in the user's sources that is not a module's class
 // line: Chisel attributes everything it cannot place (ports of
 // FixedIORawModule, firtool-made copies) to the module, which is no help.
 import * as path from 'path'
-import { FirrtlLocations } from './firrtl/firrtlLocations'
+import { LspSource, VerilogSources } from './connectivity/verilogLsp'
+import { FirrtlSources } from './firrtl/firrtlLsp'
 import { FlatInstance, HglddIndex, WaveformResolution } from './hgldd/index'
-import { findSvDeclaration } from './hgldd/svsource'
-import { LocationRole, statementSources, svLocationsOf, svSignalsAt } from './hgldd/svLocations'
 import { HglddModule, SourceRange } from './hgldd/types'
-import { ModuleNets, parseModuleNets } from './connectivity/svConnectivity'
 import { SourceResolver } from './sourceResolver'
+
+export type LocationRole = 'driven' | 'used' | 'connected'
 
 export type CandidateRole = 'declared' | LocationRole | 'library' | 'module'
 
@@ -62,26 +64,19 @@ export interface LineSignals {
 
 const ROLE_ORDER: CandidateRole[] = ['declared', 'driven', 'connected', 'used', 'library', 'module']
 
-interface SvModule {
-  nets: ModuleNets
-  lines: string[]
-}
-
 export class SourceLocator {
-  private readonly svCache = new Map<string, Promise<SvModule | undefined>>()
   private moduleLineKeys?: Set<string>
 
   constructor(
     private readonly index: HglddIndex,
     private readonly resolver: SourceResolver,
-    private readonly firrtl: FirrtlLocations | undefined,
-    private readonly readFile: (file: string) => Promise<string>
+    private readonly verilog: VerilogSources,
+    private readonly firrtl: FirrtlSources | undefined
   ) {}
 
   /** Candidate source locations for a resolved waveform signal. */
   async locate(res: WaveformResolution): Promise<Located> {
     const { module, signal } = res
-    const sv = await this.svModule(module)
     const declared: Candidate[] = []
     for (const m of res.matches) {
       const c = m.location && this.precise(m.location, 'declared', m.hglPath)
@@ -89,14 +84,12 @@ export class SourceLocator {
         declared.push(c)
       }
     }
-    if (sv && declared.length === 0) {
-      const decl = findSvDeclaration(sv.lines.join('\n'), module.moduleName, signal)
-      decl?.sources.forEach((r) => {
-        const c = this.precise(r, 'declared', signal)
-        if (c) {
-          declared.push(c)
-        }
-      })
+    if (declared.length === 0) {
+      // Signals without an HGLDD variable, such as ports whose debug
+      // variable points at a renamed copy: the declaration's comment.
+      const symbols = await this.verilog.symbols(module)
+      const decl = symbols && [...symbols.ports, ...symbols.declarations].find((d) => d.name === signal)
+      declared.push(...this.sourceCandidates(decl?.sources ?? [], 'declared', signal))
     }
     if (declared.length > 0) {
       return { declared: true, candidates: dedupe(declared) }
@@ -139,20 +132,22 @@ export class SourceLocator {
       }
     }
     if (this.firrtl) {
-      this.firrtl.locationsOf(module.moduleName, signal).forEach((l) => add(l.range, l.role))
+      for (const l of await this.firrtl.locationsOf(module.moduleName, signal)) {
+        add(l.range, l.role)
+      }
       if (parent && instName) {
-        this.firrtl
-          .locationsOf(parent.moduleName, signal, instName.instance.name)
-          .forEach((l) => add(l.range, l.role === 'driven' ? 'connected' : l.role))
+        for (const l of await this.firrtl.locationsOf(parent.moduleName, signal, instName.instance.name)) {
+          add(l.range, l.role === 'driven' ? 'connected' : l.role)
+        }
       }
     }
-    const sv = await this.svModule(module)
-    if (sv) {
-      svLocationsOf(sv.nets, sv.lines, signal).forEach((l) => add(l.range, l.role))
+    for (const use of await this.verilog.uses(module, signal)) {
+      use.sources.forEach((s) => add(rangeOf(s), use.role))
     }
-    const parentSv = parent && (await this.svModule(parent))
-    if (parentSv && instance !== undefined) {
-      svLocationsOf(parentSv.nets, parentSv.lines, signal, instance).forEach((l) => add(l.range, l.role))
+    if (parent && instance !== undefined) {
+      for (const use of await this.verilog.uses(parent, signal, instance)) {
+        use.sources.forEach((s) => add(rangeOf(s), use.role))
+      }
     }
     return sortByRole(dedupe(found))
   }
@@ -182,7 +177,13 @@ export class SourceLocator {
 
   /** Ports of a module, from its Verilog. */
   async portsOf(module: HglddModule): Promise<Set<string>> {
-    return new Set((await this.svModule(module))?.nets.ports.keys() ?? [])
+    return new Set((await this.verilog.symbols(module))?.ports.map((p) => p.name) ?? [])
+  }
+
+  /** Names a module's Verilog declares, ports included. */
+  private async declaredIn(module: HglddModule): Promise<Set<string>> {
+    const symbols = await this.verilog.symbols(module)
+    return new Set(symbols ? [...symbols.ports, ...symbols.declarations].map((d) => d.name) : [])
   }
 
   /** Signals that the statements at `line` of `file` assign, connect or read,
@@ -204,21 +205,19 @@ export class SourceLocator {
     }
 
     if (this.firrtl) {
-      for (const hit of this.firrtl.signalsAt(file, line)) {
+      for (const hit of await this.firrtl.signalsAt(file, line)) {
         const module = this.index.modules.get(hit.module)
-        const sv = module && (await this.svModule(module))
-        if (!module || !sv) {
+        if (!module) {
           continue
         }
         if (hit.instance !== undefined) {
           const child = this.index.children(module).find((c) => c.instance.name === hit.instance)
           const childModule = child?.instance.moduleName && this.index.modules.get(child.instance.moduleName)
-          const childSv = childModule && (await this.svModule(childModule))
-          if (child && childSv && childSv.nets.ports.has(hit.signal)) {
+          if (child && childModule && (await this.portsOf(childModule)).has(hit.signal)) {
             push(module, child.hdlPath, hit.signal, hit.role)
           }
         } else {
-          const name = verilogName(sv.nets, hit.signal)
+          const name = verilogName(await this.declaredIn(module), hit.signal)
           if (name) {
             push(module, [], name, hit.role)
           }
@@ -229,38 +228,33 @@ export class SourceLocator {
       return sortSignals(out)
     }
 
-    // Without FIRRTL (or when it has nothing): the Verilog comments.
-    const sameLine = (r: SourceRange) => r.beginLine === line && this.resolver.resolve(r.file)?.file === target
-    for (const module of this.index.modules.values()) {
-      const sv = await this.svModule(module)
-      if (!sv) {
+    // Without FIRRTL (or when it has nothing): the Verilog comments.  The
+    // server compares file names only; the full path is compared here.
+    for (const hit of await this.verilog.signalsAt(file, line)) {
+      const module = this.index.modules.get(hit.module)
+      if (!module || hit.source.line !== line || this.resolver.resolve(hit.source.file)?.file !== target) {
         continue
       }
-      for (const hit of svSignalsAt(sv.nets, sv.lines, sameLine)) {
-        const relPath =
-          hit.instance === undefined
-            ? []
-            : (this.index.children(module).find((c) => c.hdlPath.length === 1 && c.hdlPath[0] === hit.instance)?.hdlPath ?? [
-                hit.instance,
-              ])
-        push(module, relPath, hit.signal, hit.role)
-      }
+      const relPath =
+        hit.instance === undefined
+          ? []
+          : (this.index.children(module).find((c) => c.hdlPath.length === 1 && c.hdlPath[0] === hit.instance)?.hdlPath ?? [
+              hit.instance,
+            ])
+      push(module, relPath, hit.signal, hit.role)
     }
     return sortSignals(out)
   }
 
-  /** The locations in the user's code of the Verilog statement starting at
-   *  `line` of `svFile`, from its location comments. */
-  async statementLocations(svFile: string, line: number, role: CandidateRole, label?: string): Promise<Candidate[]> {
-    const text = await this.readFile(svFile).catch(() => undefined)
-    if (text === undefined) {
-      return []
-    }
-    const found = statementSources(text.split(/\r?\n/), line).flatMap((r) => {
-      const c = this.precise(r, role, label)
-      return c ? [c] : []
-    })
-    return dedupe(found)
+  /** The locations in the user's code among the source locations of a
+   *  Verilog statement, as the server reports them. */
+  sourceCandidates(sources: LspSource[], role: CandidateRole, label?: string): Candidate[] {
+    return dedupe(
+      sources.flatMap((s) => {
+        const c = this.precise(rangeOf(s), role, label)
+        return c ? [c] : []
+      })
+    )
   }
 
   /** A candidate if `range` is in the user's code and not a module line. */
@@ -293,33 +287,20 @@ export class SourceLocator {
     }
     return m
   }
-
-  private svModule(module: HglddModule): Promise<SvModule | undefined> {
-    let p = this.svCache.get(module.moduleName)
-    if (!p) {
-      p = (async () => {
-        const file = module.hdl && this.resolver.resolve(module.hdl.file)
-        if (!file) {
-          return undefined
-        }
-        const text = await this.readFile(file.file)
-        const nets = parseModuleNets(text, module.moduleName, file.file, new Set(this.index.modules.keys()))
-        return nets && { nets, lines: text.split(/\r?\n/) }
-      })().catch(() => undefined)
-      this.svCache.set(module.moduleName, p)
-    }
-    return p
-  }
 }
 
 /** The Verilog name of a FIRRTL signal: the same name, or the one firtool
  *  made unique (`xor` -> `xor_0`) when that is unambiguous. */
-function verilogName(nets: ModuleNets, name: string): string | undefined {
-  if (nets.declared.has(name)) {
+function verilogName(declared: Set<string>, name: string): string | undefined {
+  if (declared.has(name)) {
     return name
   }
-  const renamed = [...nets.declared].filter((d) => d.startsWith(`${name}_`) && /^\d+$/.test(d.slice(name.length + 1)))
+  const renamed = [...declared].filter((d) => d.startsWith(`${name}_`) && /^\d+$/.test(d.slice(name.length + 1)))
   return renamed.length === 1 ? renamed[0] : undefined
+}
+
+function rangeOf(s: LspSource): SourceRange {
+  return { file: s.file, beginLine: s.line, beginColumn: s.column }
 }
 
 function dedupe(cs: Candidate[]): Candidate[] {

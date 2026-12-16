@@ -5,9 +5,10 @@
 // Needs the Surfer web build in ./surfer (see ../../build_extension.sh) and a
 // display; on a headless machine wrap the command in `xvfb-run -a`.
 //
-// With CIRCT_VERILOG_LSP set to a circt-verilog-lsp-server that supports
-// circt/moduleConnectivity, drivers/loads are answered by that server and the
-// suite checks it was used; otherwise by the Verilog-text fallback.
+// CIRCT_VERILOG_LSP and CIRCT_FIRRTL_LSP must name circt-verilog-lsp-server
+// and circt-firrtl-lsp-server, built from the verilog-lsp-connectivity branch
+// of the CIRCT fork: the extension reads the Verilog and FIRRTL only through
+// them.
 //
 // The suite runs on the fangshan fixtures, which are not part of the
 // repository: set CHISDI_FANGSHAN_FIXTURES to a directory holding
@@ -38,29 +39,33 @@ if (!fs.existsSync(path.join(ext, 'surfer', 'surfer_bg.wasm'))) {
   process.exit(2)
 }
 
+const verilogLsp = process.env.CIRCT_VERILOG_LSP
+const firrtlLsp = process.env.CIRCT_FIRRTL_LSP
+if (!verilogLsp || !firrtlLsp) {
+  console.error('Set CIRCT_VERILOG_LSP and CIRCT_FIRRTL_LSP to the CIRCT language servers.')
+  process.exit(2)
+}
+
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'surfer-chisel-e2e-'))
 const workspace = path.join(tmp, 'ws')
 fs.mkdirSync(path.join(workspace, '.vscode'), { recursive: true })
 
 const rtl = path.join(fixtures, 'fangshan')
-const lsp = process.env.CIRCT_VERILOG_LSP
-const lspSettings = {}
-if (lsp) {
-  const commandFile = path.join(tmp, 'filelist.f')
-  const svs = fs.readdirSync(rtl).filter((f) => f.endsWith('.sv'))
-  fs.writeFileSync(commandFile, svs.map((f) => path.join(rtl, f)).join('\n') + '\n')
-  Object.assign(lspSettings, {
-    'surfer.chisel.verilogLspPath': lsp,
-    'surfer.chisel.verilogCommandFile': commandFile,
-  })
-  // Older fixtures name the Verilog by its absolute build output path; use the
-  // copies next to them instead, so the result does not depend on that path
-  // existing on this machine.  fangshan.debug.fixtures names it relatively.
-  const ddFile = fs.readdirSync(rtl).find((f) => f.endsWith('.dd') && f !== 'global.dd')
-  const hdlFile = JSON.parse(fs.readFileSync(path.join(rtl, ddFile), 'utf8')).HGLDD.file_info[1]
-  if (path.isAbsolute(hdlFile)) {
-    lspSettings['surfer.chisel.pathMappings'] = { [path.dirname(hdlFile)]: rtl }
-  }
+const commandFile = path.join(tmp, 'filelist.f')
+const svs = fs.readdirSync(rtl).filter((f) => f.endsWith('.sv'))
+fs.writeFileSync(commandFile, svs.map((f) => path.join(rtl, f)).join('\n') + '\n')
+const lspSettings = {
+  'surfer.chisel.verilogLspPath': verilogLsp,
+  'surfer.chisel.verilogCommandFile': commandFile,
+  'surfer.chisel.firrtlLspPath': firrtlLsp,
+}
+// Older fixtures name the Verilog by its absolute build output path; use the
+// copies next to them instead, so the result does not depend on that path
+// existing on this machine.  fangshan.debug.fixtures names it relatively.
+const ddFile = fs.readdirSync(rtl).find((f) => f.endsWith('.dd') && f !== 'global.dd')
+const hdlFile = JSON.parse(fs.readFileSync(path.join(rtl, ddFile), 'utf8')).HGLDD.file_info[1]
+if (path.isAbsolute(hdlFile)) {
+  lspSettings['surfer.chisel.pathMappings'] = { [path.dirname(hdlFile)]: rtl }
 }
 fs.writeFileSync(
   path.join(workspace, '.vscode', 'settings.json'),
@@ -82,7 +87,6 @@ runTests({
   extensionDevelopmentPath: ext,
   extensionTestsPath: path.join(__dirname, 'suite.js'),
   extensionTestsEnv: {
-    CHISEL_E2E_EXPECT_CONNECTIVITY: lsp ? 'circt-verilog-lsp-server' : 'verilog-text',
     CHISDI_FANGSHAN_FIXTURES: fixtures,
   },
   launchArgs: [

@@ -1,15 +1,13 @@
 import { test, describe, before, after } from 'node:test'
 import * as assert from 'node:assert/strict'
-import * as fs from 'fs/promises'
-import * as os from 'os'
 import * as path from 'path'
-import { pathToFileURL } from 'url'
 import { loadHgldd } from '../hgldd/load'
 import { HglddIndex } from '../hgldd/index'
 import { HglddModule } from '../hgldd/types'
 import { ActiveDriver, DriverResult, ValueSource } from '../connectivity/activeDriver'
-import { DriverQuery, Values, VerilogLspClient } from '../connectivity/verilogLsp'
+import { DriverQuery } from '../connectivity/verilogLsp'
 import { FIXTURES } from './fixtures'
+import { VERILOG_SERVER, verilogServer } from './recordedServer'
 
 // ------------------------------------------------------------------ tracing
 
@@ -36,94 +34,19 @@ function waveSource(wave: Wave): ValueSource & { calls: number } {
 
 const CLOCK: [number, string][] = Array.from({ length: 12 }, (_, t) => [t, t % 2 ? '1' : '0'])
 
-/** circt-verilog-lsp-server with `circt/signalDrivers`; the live variants are
- *  skipped without it. */
-const LSP_SERVER = process.env.CIRCT_VERILOG_LSP
-/** With the server: record its replies into the fixtures the other variants
- *  replay, e.g. after changing the server or the tests. */
-const RECORD = LSP_SERVER && process.env.CHISDI_RECORD_SIGNAL_DRIVERS
-
-type Replies = Record<string, unknown>
-
-function key(method: string, module: HglddModule, args: string[], values?: Values): string {
-  const sorted =
-    values && Object.fromEntries(Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1)))
-  return JSON.stringify([method, module.moduleName, ...args, sorted ?? null])
-}
-
-/** Replays recorded replies. */
-function replay(replies: Replies): DriverQuery {
-  const get = (k: string) => {
-    if (!(k in replies)) {
-      throw new Error(
-        `no recorded reply for ${k}; record with CIRCT_VERILOG_LSP and CHISDI_RECORD_SIGNAL_DRIVERS set`
-      )
-    }
-    return Promise.resolve((replies[k] ?? undefined) as never)
-  }
-  return {
-    drivers: (m, signal, values) => get(key('drivers', m, [signal], values)),
-    instancePort: (m, instance, port, values) =>
-      get(key('instancePort', m, [instance, port], values)),
-  }
-}
-
-/** Records `inner`'s replies, with file URIs made `test:///<file name>`. */
-function recording(inner: DriverQuery, replies: Replies, files: string[]): DriverQuery {
-  const keep = <T>(k: string, reply: T | undefined): T | undefined => {
-    let text = JSON.stringify(reply ?? null)
-    for (const f of files) {
-      text = text.split(pathToFileURL(f).href).join(`test:///${path.basename(f)}`)
-    }
-    replies[k] = JSON.parse(text)
-    return reply
-  }
-  return {
-    drivers: async (m, signal, values) =>
-      keep(key('drivers', m, [signal], values), await inner.drivers(m, signal, values)),
-    instancePort: async (m, instance, port, values) =>
-      keep(
-        key('instancePort', m, [instance, port], values),
-        await inner.instancePort(m, instance, port, values)
-      ),
-  }
-}
-
 interface Source {
   query: DriverQuery
   dispose(): Promise<void>
 }
 
-async function recorded(fixture: string): Promise<Source> {
-  const replies = JSON.parse(await fs.readFile(fixture, 'utf8')) as Replies
-  return { query: replay(replies), dispose: async () => undefined }
+/** circt-verilog-lsp-server over `files` (module name -> file): live with
+ *  CIRCT_VERILOG_LSP, else replayed from `fixture` (see recordedServer.ts). */
+async function source(files: Record<string, string>, fixture: string): Promise<Source> {
+  const { client, dispose } = await verilogServer(Object.values(files), fixture)
+  return { query: client.driverQuery((m) => files[m.moduleName]), dispose }
 }
 
-async function live(files: Record<string, string>, fixture: string): Promise<Source> {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'chisel-driver-'))
-  const commandFile = path.join(tmp, 'filelist.f')
-  await fs.writeFile(commandFile, Object.values(files).join('\n') + '\n')
-  const client = await VerilogLspClient.start({ server: LSP_SERVER!, commandFile })
-  assert.ok(client.supportsSignalDrivers, 'server does not advertise signalDriversProvider')
-  const query = client.driverQuery((m) => files[m.moduleName])
-  const replies: Replies = {}
-  return {
-    query: RECORD ? recording(query, replies, Object.values(files)) : query,
-    dispose: async () => {
-      client.dispose()
-      await fs.rm(tmp, { recursive: true, force: true })
-      if (RECORD) {
-        const sorted = Object.fromEntries(
-          Object.entries(replies).sort(([a], [b]) => (a < b ? -1 : 1))
-        )
-        await fs.writeFile(fixture, JSON.stringify(sorted, null, 1) + '\n')
-      }
-    },
-  }
-}
-
-const skipFor = (kind: 'recorded' | 'live') =>
-  kind === 'live' ? !LSP_SERVER && 'set CIRCT_VERILOG_LSP to run' : RECORD ? 'recording' : false
+const KIND = VERILOG_SERVER ? 'live' : 'recorded'
 
 /** The last step's signal, line and file name, for compact assertions. */
 function last(r: DriverResult) {
@@ -178,8 +101,8 @@ const M_WAVE: Wave = {
   ],
 }
 
-for (const kind of ['recorded', 'live'] as const) {
-  describe(`active driver in a firtool-shaped module (${kind})`, { skip: skipFor(kind) }, () => {
+for (const kind of [KIND]) {
+  describe(`active driver in a firtool-shaped module (${kind})`, {}, () => {
     const root = { moduleName: 'M' } as HglddModule
     let src: Source
     const trace = (signal: string, time: number, wave = M_WAVE) => {
@@ -190,10 +113,7 @@ for (const kind of ['recorded', 'live'] as const) {
     }
     before(async () => {
       const fixture = path.join(M_DIR, 'signal-drivers.json')
-      src =
-        kind === 'recorded'
-          ? await recorded(fixture)
-          : await live({ M: path.join(M_DIR, 'M.sv') }, fixture)
+      src = await source({ M: path.join(M_DIR, 'M.sv') }, fixture)
     })
     after(() => src?.dispose())
 
@@ -280,7 +200,7 @@ for (const kind of ['recorded', 'live'] as const) {
     })
   })
 
-  describe(`active driver across instances (${kind})`, { skip: skipFor(kind) }, () => {
+  describe(`active driver across instances (${kind})`, {}, () => {
     let index: HglddIndex
     let root: HglddModule
     let src: Source
@@ -316,10 +236,7 @@ for (const kind of ['recorded', 'live'] as const) {
       root = index.roots()[0]
       const sv = (f: string) => path.join(FIXTURES, 'small/sv', f)
       const fixture = path.join(FIXTURES, 'small/signal-drivers.json')
-      src =
-        kind === 'recorded'
-          ? await recorded(fixture)
-          : await live({ Top: sv('Top.sv'), Adder: sv('Adder.sv') }, fixture)
+      src = await source({ Top: sv('Top.sv'), Adder: sv('Adder.sv') }, fixture)
     })
     after(() => src?.dispose())
 

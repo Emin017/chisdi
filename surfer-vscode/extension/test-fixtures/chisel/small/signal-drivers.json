@@ -1,41 +1,38 @@
 {
- "[\"drivers\",\"Adder\",\"acc\",null]": {
+ "[\"circt/signalDrivers\",{\"instancePort\":{\"instance\":\"add0\",\"port\":\"io_a\"},\"module\":\"Top\",\"textDocument\":{\"uri\":\"test:///Top.sv\"}}]": {
   "childPorts": {},
-  "drivers": [
-   {
-    "clock": [
-     {
-      "edge": "posedge",
-      "signal": "clock"
-     }
-    ],
-    "lhs": [
-     "acc"
-    ],
-    "location": {
-     "range": {
-      "end": {
-       "character": 19,
-       "line": 55
-      },
-      "start": {
-       "character": 4,
-       "line": 55
-      }
+  "connection": {
+   "direction": "input",
+   "instance": "add0",
+   "location": {
+    "range": {
+     "end": {
+      "character": 20,
+      "line": 18
      },
-     "uri": "test:///Adder.sv"
+     "start": {
+      "character": 12,
+      "line": 18
+     }
     },
-    "procedural": true
-   }
-  ],
+    "uri": "test:///Top.sv"
+   },
+   "module": "Adder",
+   "port": "io_a",
+   "signal": "in_0_x_0",
+   "sources": [
+    {
+     "column": 7,
+     "file": "src/Top.scala",
+     "line": 3
+    }
+   ]
+  },
   "needs": [
-   "sum"
-  ],
-  "signal": {
-   "name": "acc"
-  }
+   "in_0_x_0"
+  ]
  },
- "[\"drivers\",\"Adder\",\"acc\",{}]": {
+ "[\"circt/signalDrivers\",{\"module\":\"Adder\",\"signal\":\"acc\",\"textDocument\":{\"uri\":\"test:///Adder.sv\"},\"values\":{}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -61,7 +58,24 @@
      },
      "uri": "test:///Adder.sv"
     },
-    "procedural": true
+    "procedural": true,
+    "sources": [
+     {
+      "column": 16,
+      "file": "src/Adder.scala",
+      "line": 9
+     },
+     {
+      "column": 19,
+      "file": "src/Adder.scala",
+      "line": 10
+     },
+     {
+      "column": 7,
+      "file": "src/Adder.scala",
+      "line": 11
+     }
+    ]
    }
   ],
   "evaluation": {
@@ -83,7 +97,60 @@
    "name": "acc"
   }
  },
- "[\"drivers\",\"Adder\",\"io_a\",null]": {
+ "[\"circt/signalDrivers\",{\"module\":\"Adder\",\"signal\":\"acc\",\"textDocument\":{\"uri\":\"test:///Adder.sv\"}}]": {
+  "childPorts": {},
+  "drivers": [
+   {
+    "clock": [
+     {
+      "edge": "posedge",
+      "signal": "clock"
+     }
+    ],
+    "lhs": [
+     "acc"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 19,
+       "line": 55
+      },
+      "start": {
+       "character": 4,
+       "line": 55
+      }
+     },
+     "uri": "test:///Adder.sv"
+    },
+    "procedural": true,
+    "sources": [
+     {
+      "column": 16,
+      "file": "src/Adder.scala",
+      "line": 9
+     },
+     {
+      "column": 19,
+      "file": "src/Adder.scala",
+      "line": 10
+     },
+     {
+      "column": 7,
+      "file": "src/Adder.scala",
+      "line": 11
+     }
+    ]
+   }
+  ],
+  "needs": [
+   "sum"
+  ],
+  "signal": {
+   "name": "acc"
+  }
+ },
+ "[\"circt/signalDrivers\",{\"module\":\"Adder\",\"signal\":\"io_a\",\"textDocument\":{\"uri\":\"test:///Adder.sv\"}}]": {
   "childPorts": {},
   "drivers": [],
   "needs": [],
@@ -92,7 +159,7 @@
    "name": "io_a"
   }
  },
- "[\"drivers\",\"Adder\",\"out\",null]": {
+ "[\"circt/signalDrivers\",{\"module\":\"Adder\",\"signal\":\"out\",\"textDocument\":{\"uri\":\"test:///Adder.sv\"},\"values\":{\"acc\":\"01010110\"}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -112,38 +179,19 @@
      },
      "uri": "test:///Adder.sv"
     },
-    "procedural": false
-   }
-  ],
-  "needs": [
-   "acc"
-  ],
-  "signal": {
-   "direction": "output",
-   "name": "out"
-  }
- },
- "[\"drivers\",\"Adder\",\"out\",{\"acc\":\"01010110\"}]": {
-  "childPorts": {},
-  "drivers": [
-   {
-    "lhs": [
-     "out"
-    ],
-    "location": {
-     "range": {
-      "end": {
-       "character": 18,
-       "line": 74
-      },
-      "start": {
-       "character": 9,
-       "line": 74
-      }
+    "procedural": false,
+    "sources": [
+     {
+      "column": 7,
+      "file": "src/Adder.scala",
+      "line": 5
      },
-     "uri": "test:///Adder.sv"
-    },
-    "procedural": false
+     {
+      "column": 16,
+      "file": "src/Adder.scala",
+      "line": 9
+     }
+    ]
    }
   ],
   "evaluation": {
@@ -167,37 +215,50 @@
    "name": "out"
   }
  },
- "[\"drivers\",\"Top\",\"in_0_x_0\",null]": {
+ "[\"circt/signalDrivers\",{\"module\":\"Adder\",\"signal\":\"out\",\"textDocument\":{\"uri\":\"test:///Adder.sv\"}}]": {
   "childPorts": {},
   "drivers": [
    {
     "lhs": [
-     "in_0_x_0"
+     "out"
     ],
     "location": {
      "range": {
       "end": {
-       "character": 21,
-       "line": 10
+       "character": 18,
+       "line": 74
       },
       "start": {
-       "character": 13,
-       "line": 10
+       "character": 9,
+       "line": 74
       }
      },
-     "uri": "test:///Top.sv"
+     "uri": "test:///Adder.sv"
     },
-    "procedural": false
+    "procedural": false,
+    "sources": [
+     {
+      "column": 7,
+      "file": "src/Adder.scala",
+      "line": 5
+     },
+     {
+      "column": 16,
+      "file": "src/Adder.scala",
+      "line": 9
+     }
+    ]
    }
   ],
   "needs": [
-   "in_0_x"
+   "acc"
   ],
   "signal": {
-   "name": "in_0_x_0"
+   "direction": "output",
+   "name": "out"
   }
  },
- "[\"drivers\",\"Top\",\"in_0_x_0\",{\"in_0_x\":\"00000001\"}]": {
+ "[\"circt/signalDrivers\",{\"module\":\"Top\",\"signal\":\"in_0_x_0\",\"textDocument\":{\"uri\":\"test:///Top.sv\"},\"values\":{\"in_0_x\":\"00000001\"}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -217,7 +278,14 @@
      },
      "uri": "test:///Top.sv"
     },
-    "procedural": false
+    "procedural": false,
+    "sources": [
+     {
+      "column": 7,
+      "file": "src/Top.scala",
+      "line": 3
+     }
+    ]
    }
   ],
   "evaluation": {
@@ -240,7 +308,44 @@
    "name": "in_0_x_0"
   }
  },
- "[\"drivers\",\"Top\",\"w\",null]": {
+ "[\"circt/signalDrivers\",{\"module\":\"Top\",\"signal\":\"in_0_x_0\",\"textDocument\":{\"uri\":\"test:///Top.sv\"}}]": {
+  "childPorts": {},
+  "drivers": [
+   {
+    "lhs": [
+     "in_0_x_0"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 21,
+       "line": 10
+      },
+      "start": {
+       "character": 13,
+       "line": 10
+      }
+     },
+     "uri": "test:///Top.sv"
+    },
+    "procedural": false,
+    "sources": [
+     {
+      "column": 7,
+      "file": "src/Top.scala",
+      "line": 3
+     }
+    ]
+   }
+  ],
+  "needs": [
+   "in_0_x"
+  ],
+  "signal": {
+   "name": "in_0_x_0"
+  }
+ },
+ "[\"circt/signalDrivers\",{\"module\":\"Top\",\"signal\":\"w\",\"textDocument\":{\"uri\":\"test:///Top.sv\"}}]": {
   "childOutput": {
    "instance": "add0",
    "location": {
@@ -257,7 +362,8 @@
     "uri": "test:///Top.sv"
    },
    "module": "Adder",
-   "port": "out"
+   "port": "out",
+   "sources": []
   },
   "childPorts": {},
   "drivers": [],
@@ -266,30 +372,280 @@
    "name": "w"
   }
  },
- "[\"instancePort\",\"Top\",\"add0\",\"io_a\",null]": {
-  "childPorts": {},
-  "connection": {
-   "direction": "input",
-   "instance": "add0",
-   "location": {
-    "range": {
-     "end": {
-      "character": 20,
-      "line": 18
-     },
-     "start": {
-      "character": 12,
-      "line": 18
-     }
-    },
-    "uri": "test:///Top.sv"
-   },
-   "module": "Adder",
-   "port": "io_a",
-   "signal": "in_0_x_0"
-  },
-  "needs": [
-   "in_0_x_0"
-  ]
+ "initialize": {
+  "moduleConnectivityProvider": true,
+  "reservedWords": [
+   "accept_on",
+   "alias",
+   "always",
+   "always_comb",
+   "always_ff",
+   "always_latch",
+   "and",
+   "assert",
+   "assign",
+   "assume",
+   "attribute",
+   "automatic",
+   "before",
+   "begin",
+   "bind",
+   "bins",
+   "binsof",
+   "bit",
+   "break",
+   "buf",
+   "bufif0",
+   "bufif1",
+   "byte",
+   "case",
+   "casex",
+   "casez",
+   "cell",
+   "chandle",
+   "checker",
+   "class",
+   "clocking",
+   "cmos",
+   "config",
+   "const",
+   "constraint",
+   "context",
+   "continue",
+   "cover",
+   "covergroup",
+   "coverpoint",
+   "cross",
+   "deassign",
+   "default",
+   "defparam",
+   "design",
+   "disable",
+   "dist",
+   "do",
+   "edge",
+   "else",
+   "end",
+   "endattribute",
+   "endcase",
+   "endchecker",
+   "endclass",
+   "endclocking",
+   "endconfig",
+   "endfunction",
+   "endgenerate",
+   "endgroup",
+   "endinterface",
+   "endmodule",
+   "endpackage",
+   "endprimitive",
+   "endprogram",
+   "endproperty",
+   "endspecify",
+   "endsequence",
+   "endtable",
+   "endtask",
+   "enum",
+   "event",
+   "eventually",
+   "expect",
+   "export",
+   "extends",
+   "extern",
+   "final",
+   "first_match",
+   "for",
+   "force",
+   "foreach",
+   "forever",
+   "fork",
+   "forkjoin",
+   "function",
+   "generate",
+   "genvar",
+   "global",
+   "highz0",
+   "highz1",
+   "if",
+   "iff",
+   "ifnone",
+   "ignore_bins",
+   "illegal_bins",
+   "implements",
+   "implies",
+   "import",
+   "incdir",
+   "include",
+   "initial",
+   "initvar",
+   "inout",
+   "input",
+   "inside",
+   "instance",
+   "int",
+   "integer",
+   "interconnect",
+   "interface",
+   "intersect",
+   "join",
+   "join_any",
+   "join_none",
+   "large",
+   "let",
+   "liblist",
+   "library",
+   "local",
+   "localparam",
+   "logic",
+   "longint",
+   "macromodule",
+   "matches",
+   "medium",
+   "modport",
+   "module",
+   "nand",
+   "negedge",
+   "nettype",
+   "new",
+   "nexttime",
+   "nmos",
+   "nor",
+   "noshowcancelled",
+   "not",
+   "notif0",
+   "notif1",
+   "null",
+   "or",
+   "output",
+   "package",
+   "packed",
+   "parameter",
+   "pmos",
+   "posedge",
+   "primitive",
+   "priority",
+   "program",
+   "property",
+   "protected",
+   "pull0",
+   "pull1",
+   "pulldown",
+   "pullup",
+   "pulsestyle_onevent",
+   "pulsestyle_ondetect",
+   "pure",
+   "rand",
+   "randc",
+   "randcase",
+   "randsequence",
+   "rcmos",
+   "real",
+   "realtime",
+   "ref",
+   "reg",
+   "reject_on",
+   "release",
+   "repeat",
+   "restrict",
+   "return",
+   "rnmos",
+   "rpmos",
+   "rtran",
+   "rtranif0",
+   "rtranif1",
+   "s_always",
+   "s_eventually",
+   "s_nexttime",
+   "s_until",
+   "s_until_with",
+   "scalared",
+   "sequence",
+   "shortint",
+   "shortreal",
+   "showcancelled",
+   "signed",
+   "small",
+   "soft",
+   "solve",
+   "specify",
+   "specparam",
+   "static",
+   "strength",
+   "string",
+   "strong",
+   "strong0",
+   "strong1",
+   "struct",
+   "super",
+   "supply0",
+   "supply1",
+   "sync_accept_on",
+   "sync_reject_on",
+   "table",
+   "tagged",
+   "task",
+   "this",
+   "throughout",
+   "time",
+   "timeprecision",
+   "timeunit",
+   "tran",
+   "tranif0",
+   "tranif1",
+   "tri",
+   "tri0",
+   "tri1",
+   "triand",
+   "trior",
+   "trireg",
+   "type",
+   "typedef",
+   "union",
+   "unique",
+   "unique0",
+   "unsigned",
+   "until",
+   "until_with",
+   "untyped",
+   "use",
+   "uwire",
+   "var",
+   "vectored",
+   "virtual",
+   "void",
+   "wait",
+   "wait_order",
+   "wand",
+   "weak",
+   "weak0",
+   "weak1",
+   "while",
+   "wildcard",
+   "wire",
+   "with",
+   "within",
+   "wor",
+   "xnor",
+   "xor",
+   "INIT_RANDOM",
+   "INIT_RANDOM_PROLOG_",
+   "PRINTF_COND",
+   "PRINTF_COND_",
+   "STOP_COND",
+   "STOP_COND_",
+   "RANDOM",
+   "RANDOMIZE",
+   "RANDOMIZE_DELAY",
+   "RANDOMIZE_GARBAGE_ASSIGN",
+   "RANDOMIZE_INVALID_ASSIGN",
+   "RANDOMIZE_REG_INIT",
+   "RANDOMIZE_MEM_INIT",
+   "SYNTHESIS",
+   "PRINTF_COND",
+   "VCS",
+   "ENABLE_INITIAL_REG_"
+  ],
+  "signalDriversProvider": true,
+  "sourceLocationsProvider": true
  }
 }

@@ -1,4 +1,4 @@
-import { test, describe, before } from 'node:test'
+import { test, describe, before, after } from 'node:test'
 import * as assert from 'node:assert/strict'
 import * as fs from 'fs'
 import * as path from 'path'
@@ -6,74 +6,96 @@ import { loadHgldd } from '../hgldd/load'
 import { HglddIndex } from '../hgldd/index'
 import { SourceResolver } from '../sourceResolver'
 import { SourceLocator, Candidate, LineSignals } from '../sourceLocations'
-import { FirrtlLocations, parseFirInfo, parseFirrtl } from '../firrtl/firrtlLocations'
+import { FirrtlLspClient } from '../firrtl/firrtlLsp'
+import { VerilogLspClient } from '../connectivity/verilogLsp'
 
 import { FANGSHAN_FIXTURES, needsFangshan } from './fixtures'
+import { firrtlServer, needsServers, verilogServer } from './recordedServer'
 
 const SRC = path.join(FANGSHAN_FIXTURES, 'fangshan-src')
 const EXU = path.join(SRC, 'fangshan/src/FangShanEXU.scala')
 const ALU = path.join(SRC, 'fangshan/src/FangShanALU.scala')
 const ROOT = ['TOP', 'FangShanTestBench']
 
-const firrtl = needsFangshan
-  ? new FirrtlLocations([])
-  : new FirrtlLocations([parseFirrtl(fs.readFileSync(path.join(FANGSHAN_FIXTURES, 'fangshan-fir.fir'), 'utf8'))])
+const RTL = path.join(FANGSHAN_FIXTURES, 'fangshan')
+const skip = needsFangshan || needsServers
+
+// Both servers on the fangshan design, shared by the suites below.
+let firrtl: FirrtlLspClient | undefined
+let verilog: VerilogLspClient
+const stops: (() => Promise<void>)[] = []
+async function servers() {
+  if (!firrtl) {
+    const f = await firrtlServer([path.join(FANGSHAN_FIXTURES, 'fangshan-fir.fir')])
+    const v = await verilogServer(fs.readdirSync(RTL).filter((n) => n.endsWith('.sv')).map((n) => path.join(RTL, n)))
+    firrtl = f.client
+    verilog = v.client
+    stops.push(f.dispose, v.dispose)
+  }
+}
+async function stopServers() {
+  firrtl = undefined
+  await Promise.all(stops.splice(0).map((stop) => stop()))
+}
 const where = (cs: Candidate[]) => cs.map((c) => `${c.role} ${path.basename(c.file)}:${c.range.beginLine}`)
 const signals = (ls: LineSignals[]) => ls.map((l) => `${l.role} ${l.label}`)
 
-describe('FIRRTL locator info', () => {
-  test('reads locations', () => {
-    assert.deepEqual(parseFirInfo('@[a/B.scala 76:28]'), [{ file: 'a/B.scala', beginLine: 76, beginColumn: 28 }])
-  })
-})
+describe('circt-firrtl-lsp-server', { skip }, () => {
+  before(servers)
+  after(stopServers)
 
-describe('FIRRTL text', { skip: needsFangshan }, () => {
-  test('a plain connection line names both sides', () => {
+  test('a plain connection line names both sides', async () => {
     // alu.io.input.rs1 := io.input.bits.srcBundle.rs1, which firtool drops.
     assert.deepEqual(
-      firrtl.signalsAt(EXU, 76).map((s) => `${s.role} ${s.instance ? s.instance + '.' : ''}${s.signal}`),
+      (await firrtl!.signalsAt(EXU, 76)).map((s) => `${s.role} ${s.instance ? s.instance + '.' : ''}${s.signal}`),
       ['driven alu.input_rs1', 'used input_bits_srcBundle_rs1']
     )
   })
 
-  test('an instance port is driven where the parent connects it', () => {
+  test('an instance port is driven where the parent connects it', async () => {
     assert.deepEqual(
-      firrtl.locationsOf('FangShanEXU', 'input_rs1', 'alu').map((l) => `${l.role} ${l.range.beginLine}`),
+      (await firrtl!.locationsOf('FangShanEXU', 'input_rs1', 'alu')).map((l) => `${l.role} ${l.range.beginLine}`),
       ['driven 76']
     )
   })
 
-  test('elements of a Vec register: declaration, dynamic-index write and read', () => {
+  test('elements of a Vec register: declaration, dynamic-index write and read', async () => {
     assert.deepEqual(
-      firrtl.locationsOf('FangShanRegistersFile', 'registers_1').map((l) => `${l.role} ${l.range.beginLine}`),
+      (await firrtl!.locationsOf('FangShanRegistersFile', 'registers_1')).map((l) => `${l.role} ${l.range.beginLine}`),
       ['driven 60', 'driven 63', 'used 66']
     )
     // The index of the write is read.
     assert.deepEqual(
-      firrtl.locationsOf('FangShanRegistersFile', 'writeAddr').map((l) => `${l.role} ${l.range.beginLine}`),
+      (await firrtl!.locationsOf('FangShanRegistersFile', 'writeAddr')).map((l) => `${l.role} ${l.range.beginLine}`),
       ['used 63']
     )
   })
 
-  test('firtool-unique names map back (`xor` is Verilog `xor_0`); named vals are not looked through', () => {
+  test('firtool-unique names map back (`xor` is Verilog `xor_0`); named vals are not looked through', async () => {
     assert.deepEqual(
-      firrtl.locationsOf('FangShanALU', 'xor_0').map((l) => `${l.role} ${l.range.beginLine}`),
+      (await firrtl!.locationsOf('FangShanALU', 'xor_0')).map((l) => `${l.role} ${l.range.beginLine}`),
       ['driven 36', 'used 40', 'used 49']
     )
   })
 })
 
 for (const withFir of [true, false]) {
-  describe(`SourceLocator (${withFir ? 'with' : 'without'} FIRRTL)`, { skip: needsFangshan }, () => {
+  describe(`SourceLocator (${withFir ? 'with' : 'without'} FIRRTL)`, { skip }, () => {
     let index: HglddIndex
     let locator: SourceLocator
     before(async () => {
-      index = (await loadHgldd([path.join(FANGSHAN_FIXTURES, 'fangshan')])).index
-      // The debug info names the Verilog by its build path; use the fixture copies.
+      await servers()
+      index = (await loadHgldd([RTL])).index
+      // Older fixtures name the Verilog by its build path; use the copies.
       const hdlDir = path.dirname([...index.modules.values()].find((m) => m.hdl)!.hdl!.file)
-      const resolver = new SourceResolver({ roots: [SRC], mappings: { [hdlDir]: path.join(FANGSHAN_FIXTURES, 'fangshan') } })
-      locator = new SourceLocator(index, resolver, withFir ? firrtl : undefined, async (f) => fs.readFileSync(f, 'utf8'))
+      const resolver = new SourceResolver({ roots: [SRC], mappings: { [hdlDir]: RTL } })
+      const sources = verilog.verilogSources(
+        () => index.modules.values(),
+        (m) => m.hdl && resolver.resolve(m.hdl.file)?.file
+      )
+      locator = new SourceLocator(index, resolver, sources, withFir ? firrtl : undefined)
     })
+    after(stopServers)
     const locate = (sig: string) => locator.locate(index.resolveWaveformPath(sig, ROOT)!)
 
     test('a declared val jumps to its declaration', async () => {

@@ -25,7 +25,7 @@ Chisel sources:
 | Right-click a bundle group in Surfer → **Go to declaration** | The bundle's field declaration (`val input = Flipped(new ALUInputBundle(...))`) and its Bundle class |
 | Right-click a bundle group or a signal → **Show connections** | A list of every place the bundle's fields (or the signal) are connected, assigned and read; pick one to jump there |
 | Right-click a signal in Surfer → **Add drivers** / **Add loads** | The signals feeding it, or fed by it, are added (across module boundaries) |
-| Place the cursor, then right-click a signal in Surfer → **Show driver** | The code driving it *at the cursor time* opens: the branch that ran, the mux input that was selected (needs the [CIRCT Verilog language server](#optional-the-circt-verilog-language-server)) |
+| Place the cursor, then right-click a signal in Surfer → **Show driver** | The code driving it *at the cursor time* opens: the branch that ran, the mux input that was selected |
 
 Waveforms can be shown inside VS Code (the default Surfer editor) or in the
 native Surfer application.
@@ -47,7 +47,7 @@ been tested on the `fangshan` design (Chisel → firtool → Verilator → FST).
  ┌──────────────────────────── VS Code ──────────────────────────────┼──────────┼───────┐
  │  Surfer (webview or native) ◀── WCP ──▶  extension  ◀── reads ─────┘──────────┘       │
  │                                           │   │                                       │
- │                       Scala editor ◀──────┘   └──▶ circt-verilog-lsp-server (optional)│
+ │                       Scala editor ◀──────┘   └──▶ circt-{verilog,firrtl}-lsp-server  │
  │                       (+ Metals for go-to-definition)                                 │
  └───────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -80,36 +80,32 @@ been tested on the `fangshan` design (Chisel → firtool → Verilator → FST).
   [Source paths](#source-paths)).
 - **Choosing a source line.** For a signal the extension tries, in order:
   1. where HGLDD says it is declared, if that is a line in your code;
-  2. the lines that connect, assign or read it, from the FIRRTL text (if
+  2. the lines that connect, assign or read it, from the FIRRTL (if
      configured) and from the `// file:line` comments firtool puts on each
-     Verilog statement;
+     Verilog statement, as the [CIRCT language servers](#the-circt-language-servers)
+     report them;
   3. the Chisel library implementation (e.g. `chisel3.util.pla` for decoder
      internals), then the module line.
 
   Module class lines are never treated as a precise answer: Chisel attributes
   to the module everything it can't place, such as the ports of
   `FixedIORawModule`.
-- **Why the FIRRTL text helps.** firtool drops the Scala location of plain
+- **Why the FIRRTL helps.** firtool drops the Scala location of plain
   connections when it lowers FIRRTL to HW (the connect becomes an instance
   operand). `alu.io.input.rs1 := ...` therefore appears in neither the Verilog
   nor HGLDD. The `.fir` Chisel writes still has it, so
-  `surfer.chisel.firrtlPaths` recovers these lines. Expression lines (e.g.
+  `surfer.chisel.firrtlPaths` recovers these lines; `circt-firrtl-lsp-server`
+  reads them with CIRCT's FIRRTL parser. Expression lines (e.g.
   `... := io.x(0)`) already work from the Verilog comments without it.
 - **Scala → waveform.** On a use of a `val`, the extension asks the language
   server (Metals) for its definition, then looks that line up in the debug
   info. Without Metals it uses the line the cursor is on, which works on
   declaration lines.
 - **Drivers and loads.** HGLDD has no connectivity, so this comes from the
-  emitted Verilog, one of two ways:
-  - **Built in (default):** the extension reads firtool's Verilog text itself.
-    This relies on firtool's regular output format.
-  - **`circt-verilog-lsp-server` (optional):** a CIRCT language server with a
-    `circt/moduleConnectivity` request that elaborates the Verilog with slang.
-    It needs a CIRCT build with the changes on the
-    [`verilog-lsp-connectivity` branch of the CIRCT fork](https://github.com/Emin017/circt/tree/verilog-lsp-connectivity)
-    (see [Optional: the CIRCT Verilog language server](#optional-the-circt-verilog-language-server)).
+  emitted Verilog, which `circt-verilog-lsp-server` elaborates with slang
+  (`circt/moduleConnectivity`).
 
-  Either way, the extension follows signals through ports into parent and child
+  The extension follows signals through ports into parent and child
   instances. It also looks through firtool's `_`-prefixed temporaries, which
   simulators usually don't trace. On fangshan the two sources give identical
   answers.
@@ -142,7 +138,7 @@ firtool Top.fir -g --emit-hgldd --split-verilog \
   (e.g. `rtl/rtl/Top.dd`). It doesn't create that directory, so it fails with
   `cannot open output file`.
 - Pointing both at the same directory puts each `Top.dd` next to its `Top.sv`.
-  This is also where the optional language server looks for `filelist.f`.
+  This is also where `circt-verilog-lsp-server` looks for `filelist.f`.
 - If your flow lowers in several firtool runs (e.g. `--output-final-mlir`, then
   a second run), pass `-g` to the run that lowers FIRRTL as well, or the debug
   info is gone before the last run.
@@ -210,6 +206,12 @@ Open `chisdi/surfer-vscode/extension` in VS Code and press **F5**. That starts
 an Extension Development Host window with the extension loaded; open your
 project in that window.
 
+#### Get the CIRCT language servers (required)
+
+`circt-verilog-lsp-server` and `circt-firrtl-lsp-server` from the CIRCT fork:
+download them or build them, see
+[The CIRCT language servers](#the-circt-language-servers).
+
 #### Also recommended
 
 - **Metals** (`scalameta.metals`): makes **Add Signal at Cursor** work on uses
@@ -242,9 +244,11 @@ Put this in your project's `.vscode/settings.json`, adjusted to your paths:
   // Normally learned automatically (see below).
   "surfer.chisel.rootScope": "TOP.FangShanTestBench",
 
-  // Optional: drivers/loads from the CIRCT Verilog language server.
+  // Required: the CIRCT language servers (see below).
   "surfer.chisel.verilogLspPath": "/path/to/circt/build/bin/circt-verilog-lsp-server",
   "surfer.chisel.verilogCommandFile": "",
+  // Required with firrtlPaths.
+  "surfer.chisel.firrtlLspPath": "/path/to/circt/build/bin/circt-firrtl-lsp-server",
 
   // Optional: native Surfer executable for "Open Waveform in Native Surfer".
   "surfer.chisel.surferPath": "surfer"
@@ -254,11 +258,12 @@ Put this in your project's `.vscode/settings.json`, adjusted to your paths:
 | Setting | Default | Meaning |
 |---|---|---|
 | `surfer.chisel.hglddPaths` | `[]` | Directories searched recursively for `*.dd` files. **Required.** |
-| `surfer.chisel.firrtlPaths` | `[]` | `.fir` files or directories from the same elaboration. Recommended: adds the Scala lines of plain connections. |
+| `surfer.chisel.firrtlPaths` | `[]` | `.fir` files or directories from the same elaboration. Recommended: adds the Scala lines of plain connections. Needs `firrtlLspPath`. |
 | `surfer.chisel.sourceRoots` | `[]` | Extra directories holding your sources. The workspace folders are always included. |
 | `surfer.chisel.pathMappings` | `{}` | Prefix rewrites for source and Verilog paths in the debug info, e.g. `{"/build": "/home/me/proj"}`. The longest matching prefix wins. |
 | `surfer.chisel.rootScope` | `""` | Waveform scope of the design top, e.g. `TOP.FangShanTestBench` or `TOP.tb.dut`. |
-| `surfer.chisel.verilogLspPath` | `""` | `circt-verilog-lsp-server` to use for **Show driver** and drivers/loads. When empty or unsupported, drivers/loads use the built-in reader and **Show driver** is unavailable. |
+| `surfer.chisel.verilogLspPath` | `""` | `circt-verilog-lsp-server`. **Required** for source locations from the Verilog, drivers/loads and **Show driver**. |
+| `surfer.chisel.firrtlLspPath` | `""` | `circt-firrtl-lsp-server`, which reads `firrtlPaths`. **Required** when `firrtlPaths` is set. |
 | `surfer.chisel.verilogCommandFile` | `""` | Filelist for that server. Defaults to `filelist.f` next to the top module's Verilog. |
 | `surfer.chisel.surferPath` | `"surfer"` | Native Surfer executable. |
 
@@ -403,12 +408,22 @@ same way.
 
 ---
 
-### Optional: the CIRCT Verilog language server
+### The CIRCT language servers
 
-**Show driver** needs this server. Drivers/loads can also use it instead of
-the built-in reader. Released CIRCT does not have the
-`circt/moduleConnectivity` and `circt/signalDrivers` requests yet; build it
-from the [`verilog-lsp-connectivity` branch of the CIRCT fork](https://github.com/Emin017/circt/tree/verilog-lsp-connectivity):
+The extension reads firtool's Verilog and the FIRRTL only through two CIRCT
+language servers:
+
+- **`circt-verilog-lsp-server`** elaborates the Verilog with slang and answers
+  drivers/loads, **Show driver**, and the source locations in firtool's
+  location comments.
+- **`circt-firrtl-lsp-server`** reads the `.fir` files of
+  `surfer.chisel.firrtlPaths` with CIRCT's FIRRTL parser.
+
+Released CIRCT has neither the requests the extension uses nor the FIRRTL
+server. Linux x86-64 binaries of both are on the
+[`verilog-lsp-server` release of the CIRCT fork](https://github.com/Emin017/circt/releases/tag/verilog-lsp-server),
+built by its CI. Or build them from the
+[`verilog-lsp-connectivity` branch](https://github.com/Emin017/circt/tree/verilog-lsp-connectivity):
 
 ```sh
 git clone -b verilog-lsp-connectivity https://github.com/Emin017/circt.git
@@ -421,7 +436,7 @@ cmake -G Ninja llvm/llvm -B build \
   -DLLVM_ENABLE_LLD=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
   -DLLVM_PARALLEL_LINK_JOBS=2 -DCIRCT_SLANG_FRONTEND_ENABLED=ON \
   -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
-ninja -C build bin/circt-verilog-lsp-server
+ninja -C build bin/circt-verilog-lsp-server bin/circt-firrtl-lsp-server
 ```
 
 - **On NixOS,** run both commands inside
@@ -435,11 +450,12 @@ ninja -C build bin/circt-verilog-lsp-server
   on split firtool output:
   - a crash (`Thread pool is not available`) on projects of 4 or more files;
   - `unknown module` errors for files next to the open one.
-- **Point the extension at it** with `surfer.chisel.verilogLspPath`. The server
-  is started with the filelist's directory as working directory, so firtool's
-  relative `filelist.f` entries resolve.
-- **Fallback:** if the server can't start or lacks the request, the extension
-  logs why and falls back to the built-in reader.
+- **Point the extension at them** with `surfer.chisel.verilogLspPath` and
+  `surfer.chisel.firrtlLspPath`. The Verilog server is started with the
+  filelist's directory as working directory, so firtool's relative
+  `filelist.f` entries resolve.
+- **Without them,** the features that need them show an error naming the
+  setting; going to an HGLDD declaration still works.
 
 ---
 

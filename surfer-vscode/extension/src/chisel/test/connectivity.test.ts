@@ -1,105 +1,41 @@
 import { test, describe, before, after } from 'node:test'
 import * as assert from 'node:assert/strict'
-import * as fs from 'fs/promises'
-import * as os from 'os'
 import * as path from 'path'
 import { loadHgldd } from '../hgldd/load'
 import { HglddIndex } from '../hgldd/index'
 import { HglddModule } from '../hgldd/types'
-import {
-  ConnectionHit,
-  ConnectivityProvider,
-  HierarchyConnectivity,
-  SvConnectivity,
-  parseModuleNets,
-} from '../connectivity/svConnectivity'
+import { ConnectionHit, ConnectivityProvider, HierarchyConnectivity } from '../connectivity/hierarchy'
 import { VerilogLspClient } from '../connectivity/verilogLsp'
 
 import { FIXTURES, FANGSHAN_FIXTURES, needsFangshan } from './fixtures'
-
-/** circt-verilog-lsp-server with the circt/moduleConnectivity request; the
- *  server-backed variants are skipped when it is not given. */
-const LSP_SERVER = process.env.CIRCT_VERILOG_LSP
-type Kind = 'sv' | 'lsp'
-const KINDS: Kind[] = ['sv', 'lsp']
+import { VERILOG_SERVER, verilogServer } from './recordedServer'
 
 interface Ctx {
   index: HglddIndex
   conn: ConnectivityProvider
+  client: VerilogLspClient
   root: HglddModule
-  dispose(): void
+  dispose(): Promise<void>
 }
 
-async function setup(dir: string, kind: Kind = 'sv'): Promise<Ctx> {
+/** The design whose debug info is in `dir`, with circt-verilog-lsp-server:
+ *  live, or with `fixture`, replayed when the server is not given. */
+async function setup(dir: string, fixture?: string): Promise<Ctx> {
   const { index } = await loadHgldd([dir])
   const root = index.roots()[0]
-  if (kind === 'sv') {
-    const conn = new SvConnectivity(index, async (m) => {
-      if (!m.hdl) {
-        return undefined
-      }
-      return { file: m.hdl.file, text: await fs.readFile(m.hdl.file, 'utf8') }
-    })
-    return { index, conn, root, dispose: () => undefined }
-  }
-  // The fixtures carry no filelist; list every module's file in a temporary one.
+  // The fixtures carry no filelist; list every module's file.
   const files = [...new Set([...index.modules.values()].flatMap((m) => (m.hdl ? [m.hdl.file] : [])))]
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'chisel-conn-'))
-  const commandFile = path.join(tmp, 'filelist.f')
-  await fs.writeFile(commandFile, files.join('\n') + '\n')
-  const client = await VerilogLspClient.start({ server: LSP_SERVER!, commandFile })
-  assert.ok(client.supportsConnectivity, 'server does not advertise moduleConnectivityProvider')
+  const { client, dispose } = await verilogServer(files, fixture)
   const conn = new HierarchyConnectivity(index, client.netsLoader((m) => m.hdl?.file))
-  return {
-    index,
-    conn,
-    root,
-    dispose: () => {
-      client.dispose()
-      void fs.rm(tmp, { recursive: true, force: true })
-    },
-  }
+  return { index, conn, client, root, dispose }
 }
 
 const names = (hits: ConnectionHit[]) => hits.map((h) => [...h.instancePath, h.signal].join('.')).sort()
 
-describe('parseModuleNets', () => {
-  test('reads ports, declarations, assigns, registers and instances', async () => {
-    const top = await fs.readFile(path.join(FIXTURES, 'small/sv/Top.sv'), 'utf8')
-    const nets = parseModuleNets(top, 'Top', 'Top.sv', new Set(['Adder', 'Top']))!
-    assert.deepEqual([...nets.ports], [
-      ['clock', 'input'],
-      ['reset', 'input'],
-      ['in_0_x', 'input'],
-      ['in_0_y', 'input'],
-      ['in_1_x', 'input'],
-      ['in_1_y', 'input'],
-      ['out', 'output'],
-    ])
-    assert.deepEqual(
-      nets.statements.map((s) => `${s.lhs}<-${[...s.rhs].join(',')}`),
-      ['in_0_x_0<-in_0_x', 'in_0_y_0<-in_0_y', 'in_1_x_0<-in_1_x', 'in_1_y_0<-in_1_y', 'out<-w']
-    )
-    assert.equal(nets.instances.length, 1)
-    assert.deepEqual([...nets.instances[0].ports.keys()], ['clock', 'reset', 'io_a', 'io_b', 'out'])
-
-    const adder = await fs.readFile(path.join(FIXTURES, 'small/sv/Adder.sv'), 'utf8')
-    const a = parseModuleNets(adder, 'Adder', 'Adder.sv', new Set(['Adder', 'Top']))!
-    // The register update; the randomized `initial` assignment is ignored.
-    assert.deepEqual(
-      a.statements.filter((s) => s.lhs === 'acc').map((s) => [s.procedural, [...s.rhs]]),
-      [[true, ['sum']]]
-    )
-  })
-})
-
-for (const kind of KINDS) {
-const skip = kind === 'lsp' && !LSP_SERVER ? 'set CIRCT_VERILOG_LSP to run' : false
-
-describe(`small design connectivity (${kind})`, { skip }, () => {
+describe('small design connectivity', () => {
   let ctx: Ctx
   before(async () => {
-    ctx = await setup(path.join(FIXTURES, 'small/dd'), kind)
+    ctx = await setup(path.join(FIXTURES, 'small/dd'), path.join(FIXTURES, 'small/verilog-server.json'))
   })
   after(() => ctx?.dispose())
 
@@ -126,12 +62,38 @@ describe(`small design connectivity (${kind})`, { skip }, () => {
   test('top-level input ports have no driver inside the design', async () => {
     assert.deepEqual(await ctx.conn.drivers(ctx.root, { instancePath: [], signal: 'in_0_x' }), [])
   })
+
+  test('ports and declarations come with their location comments', async () => {
+    const top = ctx.root.hdl!.file
+    const symbols = (await ctx.client.moduleSymbols(top, 'Top'))!
+    assert.deepEqual(
+      symbols.ports.map((p) => [p.name, p.direction]),
+      [
+        ['clock', 'input'],
+        ['reset', 'input'],
+        ['in_0_x', 'input'],
+        ['in_0_y', 'input'],
+        ['in_1_x', 'input'],
+        ['in_1_y', 'input'],
+        ['out', 'output'],
+      ]
+    )
+    const out = symbols.ports.find((p) => p.name === 'out')!
+    assert.deepEqual(out.sources, [{ file: 'src/Top.scala', line: 5, column: 15 }])
+    assert.ok(symbols.declarations.some((d) => d.name === 'in_0_x_0'))
+    const line = (sources: { line: number }[]) => sources[0]?.line
+    assert.equal(line(symbols.declarations.find((d) => d.name === 'w')!.sources), 10)
+    const adder = (await ctx.client.moduleSymbols(ctx.index.modules.get('Adder')!.hdl!.file, 'Adder'))!
+    assert.equal(line(adder.declarations.find((d) => d.name === 'sum')!.sources), 10)
+    assert.equal(line(adder.declarations.find((d) => d.name === 'acc')!.sources), 9)
+    assert.equal(await ctx.client.moduleSymbols(top, 'Nope'), undefined)
+  })
 })
 
-describe(`fangshan connectivity (${kind})`, { skip: skip || needsFangshan }, () => {
+describe('fangshan connectivity', { skip: needsFangshan || (!VERILOG_SERVER && 'set CIRCT_VERILOG_LSP to run') }, () => {
   let ctx: Ctx
   before(async () => {
-    ctx = await setup(path.join(FANGSHAN_FIXTURES, 'fangshan'), kind)
+    ctx = await setup(path.join(FANGSHAN_FIXTURES, 'fangshan'))
   })
   after(() => ctx?.dispose())
 
@@ -165,80 +127,4 @@ describe(`fangshan connectivity (${kind})`, { skip: skip || needsFangshan }, () 
     ])
   })
 })
-}
 
-// The Verilog-text stopgap and the server must agree on every signal of every
-// instance; each difference is a bug in one of them.
-describe('stopgap and server agree', { skip: LSP_SERVER ? false : 'set CIRCT_VERILOG_LSP to run' }, () => {
-  for (const [name, dir, skip] of [
-    ['small/dd', path.join(FIXTURES, 'small/dd'), false],
-    ['fangshan', path.join(FANGSHAN_FIXTURES, 'fangshan'), needsFangshan],
-  ] as const) {
-    test(name, { skip }, async () => {
-      const sv = await setup(dir, 'sv')
-      const lsp = await setup(dir, 'lsp')
-      try {
-        const diffs: string[] = []
-        let compared = 0
-        const visit = async (module: HglddModule, instancePath: string[]) => {
-          const nets = parseModuleNets(
-            await fs.readFile(module.hdl!.file, 'utf8'),
-            module.moduleName,
-            module.hdl!.file,
-            new Set(sv.index.modules.keys())
-          )
-          for (const signal of nets?.declared ?? []) {
-            for (const dir of ['drivers', 'loads'] as const) {
-              const a = names(await sv.conn[dir](sv.root, { instancePath, signal }))
-              const b = names(await lsp.conn[dir](lsp.root, { instancePath, signal }))
-              compared++
-              if (JSON.stringify(a) !== JSON.stringify(b)) {
-                diffs.push(`${dir} of ${[...instancePath, signal].join('.')}: sv=[${a}] lsp=[${b}]`)
-              }
-            }
-          }
-          for (const c of sv.index.children(module)) {
-            const child = c.instance.moduleName && sv.index.modules.get(c.instance.moduleName)
-            if (child && child.hdl) {
-              await visit(child, [...instancePath, ...c.hdlPath])
-            }
-          }
-        }
-        await visit(sv.root, [])
-        assert.ok(compared > 0)
-        assert.deepEqual(diffs, [], `${diffs.length} of ${compared} queries differ`)
-      } finally {
-        sv.dispose()
-        lsp.dispose()
-      }
-    })
-  }
-})
-
-describe('left-hand-side indices', () => {
-  test('the index of a written element is read', () => {
-    // Laid out like firtool output, which is what parseModuleNets reads.
-    const sv = [
-      'module mem(',
-      '  input clock,',
-      '        a,',
-      '        v',
-      ');',
-      '  reg m [0:1];',
-      '  wire [1:0] n;',
-      '  always @(posedge clock)',
-      '    m[a] <= v;',
-      '  assign n[a] = v;',
-      'endmodule',
-      '',
-    ].join('\n')
-    const nets = parseModuleNets(sv, 'mem', 'mem.sv', new Set(['mem']))!
-    assert.deepEqual(
-      nets.statements.map((s) => [s.lhs, [...s.rhs].sort()]),
-      [
-        ['m', ['a', 'v']],
-        ['n', ['a', 'v']],
-      ]
-    )
-  })
-})

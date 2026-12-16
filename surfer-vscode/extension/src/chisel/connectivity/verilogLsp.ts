@@ -1,13 +1,17 @@
-// Per-module connectivity from circt-verilog-lsp-server's
-// `circt/moduleConnectivity` request.  Free of `vscode` imports: the server
-// is spawned and spoken to directly, so it neither needs a language-client
-// dependency nor clashes with other Verilog extensions.
-import { ChildProcess, spawn } from 'child_process'
+// circt-verilog-lsp-server, spawned and spoken to directly, so it neither
+// needs a language-client dependency nor clashes with other Verilog
+// extensions.  Free of `vscode` imports.
+//
+// The server answers every question about the emitted Verilog: per-module
+// connectivity (`circt/moduleConnectivity`), what drives a signal
+// (`circt/signalDrivers`), and the source locations firtool's comments give
+// (`circt/moduleSymbols`, `circt/signalSources`, `circt/signalsAtSource`).
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { pathToFileURL, fileURLToPath } from 'url'
 import { HglddModule } from '../hgldd/types'
-import { Direction, ModuleNets, NetsLoader } from './svConnectivity'
+import { Direction, ModuleNets, NetsLoader } from './hierarchy'
+import { LspProcess, Requester } from './lspProcess'
 
 export interface Location {
   uri: string
@@ -39,11 +43,20 @@ export interface ClockEdge {
   edge: 'posedge' | 'negedge' | 'edge'
 }
 
+/** A source location named by firtool's location comments. */
+export interface LspSource {
+  file: string
+  line: number
+  column: number
+}
+
 /** A statement driving a signal, from `circt/signalDrivers`. */
 export interface LspDriver {
   lhs: string[]
   procedural: boolean
   location: Location
+  /** Its source locations. */
+  sources?: LspSource[]
   /** Edges of the enclosing procedural block's event control. */
   clock?: ClockEdge[]
 }
@@ -86,12 +99,20 @@ export interface LspSignalDrivers extends LspNeeds {
   signal: { name: string; direction?: Direction }
   drivers: LspDriver[]
   /** The child output port the signal is connected to. */
-  childOutput?: { instance: string; module: string; port: string; location?: Location }
+  childOutput?: { instance: string; module: string; port: string; location?: Location; sources?: LspSource[] }
 }
 
 /** Result of `circt/signalDrivers` for a child instance's port. */
 export interface LspPortConnection extends LspNeeds {
-  connection: { instance: string; module: string; port: string; direction: Direction; location?: Location; signal?: string }
+  connection: {
+    instance: string
+    module: string
+    port: string
+    direction: Direction
+    location?: Location
+    sources?: LspSource[]
+    signal?: string
+  }
 }
 
 /** What drives one signal of one module, or a child instance's port; with
@@ -125,6 +146,52 @@ export function netsFromLsp(c: LspModuleConnectivity, file: string): ModuleNets 
   }
 }
 
+/** A port or declaration with its source locations. */
+export interface LspSymbol {
+  name: string
+  location: Location
+  sources: LspSource[]
+}
+
+/** Result of `circt/moduleSymbols`. */
+export interface LspModuleSymbols {
+  module: string
+  ports: (LspSymbol & { direction: Direction })[]
+  declarations: LspSymbol[]
+}
+
+export type LspRole = 'driven' | 'used' | 'connected'
+
+/** A statement or connection that drives, reads or connects a signal. */
+export interface LspUse {
+  location: Location
+  role: LspRole
+  sources: LspSource[]
+}
+
+/** A signal of a statement or connection located at a source line. */
+export interface LspSignalAt {
+  module: string
+  /** Child instance when the signal is a port of an instance. */
+  instance?: string
+  signal: string
+  role: 'driven' | 'used'
+  /** The matching location; only the file name was compared. */
+  source: LspSource
+}
+
+/** Source locations of the design's Verilog. */
+export interface VerilogSources {
+  /** Ports and declarations of a module. */
+  symbols(module: HglddModule): Promise<LspModuleSymbols | undefined>
+  /** Where `signal` of `module` is driven, read or connected; with
+   *  `instance`, the connection of that child's port `signal`. */
+  uses(module: HglddModule, signal: string, instance?: string): Promise<LspUse[]>
+  /** Signals of every module whose statements are located at `line` of a
+   *  file named like `file`. */
+  signalsAt(file: string, line: number): Promise<LspSignalAt[]>
+}
+
 export interface VerilogLspOptions {
   /** circt-verilog-lsp-server executable. */
   server: string
@@ -137,50 +204,51 @@ export interface VerilogLspOptions {
 
 /** A running circt-verilog-lsp-server for one design. */
 export class VerilogLspClient {
-  private buffer = Buffer.alloc(0)
-  private nextId = 1
-  private readonly pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
   private readonly opened = new Set<string>()
-  private exited = false
-  private stderrTail = ''
 
-  private constructor(
-    private readonly proc: ChildProcess,
-    private readonly options: VerilogLspOptions,
-    /** Whether the server advertised `circt/moduleConnectivity`. */
-    public supportsConnectivity = false,
-    /** Whether the server advertised `circt/signalDrivers`. */
-    public supportsSignalDrivers = false
+  /** `request` sends a request; `notify`, when given, a notification. */
+  constructor(
+    private readonly request: Requester,
+    experimental: Record<string, unknown>,
+    private readonly notify: (method: string, params: unknown) => void = () => undefined,
+    private readonly onDispose: () => void = () => undefined
   ) {
-    proc.stdout!.on('data', (d: Buffer) => this.onData(d))
-    proc.stderr!.on('data', (d: Buffer) => {
-      this.stderrTail = (this.stderrTail + d.toString()).slice(-4000)
-    })
-    const fail = (why: string) => {
-      this.exited = true
-      for (const p of this.pending.values()) {
-        p.reject(new Error(`circt-verilog-lsp-server ${why}${this.stderrTail ? `: ${this.stderrTail.slice(-500)}` : ''}`))
-      }
-      this.pending.clear()
-    }
-    proc.on('error', (e) => fail(`failed to start (${e.message})`))
-    proc.on('exit', (code, signal) => fail(`exited (${signal ?? code})`))
+    this.supportsConnectivity = experimental.moduleConnectivityProvider === true
+    this.supportsSignalDrivers = experimental.signalDriversProvider === true
+    this.supportsSourceLocations = experimental.sourceLocationsProvider === true
+    const words = Array.isArray(experimental.reservedWords) ? experimental.reservedWords : []
+    this.reservedWords = new Set(words.filter((w): w is string => typeof w === 'string').map((w) => w.toLowerCase()))
   }
+
+  /** Whether the server answers `circt/moduleConnectivity`. */
+  readonly supportsConnectivity: boolean
+  /** Whether the server answers `circt/signalDrivers`. */
+  readonly supportsSignalDrivers: boolean
+  /** Whether the server answers the source location requests. */
+  readonly supportsSourceLocations: boolean
+  /** Words firtool renames names away from (`input` -> `input_0`), lower
+   *  case: the comparison is case-insensitive. */
+  readonly reservedWords: ReadonlySet<string>
 
   static async start(options: VerilogLspOptions): Promise<VerilogLspClient> {
     const commandFile = path.resolve(options.commandFile)
-    const proc = spawn(options.server, ['-C', commandFile, '--no-debounce'], {
+    const { server, experimental } = await LspProcess.start({
+      command: options.server,
+      args: ['-C', commandFile, '--no-debounce'],
       cwd: path.dirname(commandFile),
-      stdio: ['pipe', 'pipe', 'pipe'],
+      name: 'circt-verilog-lsp-server',
+      log: options.log,
+      timeoutMs: options.timeoutMs,
     })
-    const client = new VerilogLspClient(proc, options)
-    const init = (await client.request('initialize', { processId: process.pid, rootUri: null, capabilities: {} })) as {
-      capabilities?: { experimental?: { moduleConnectivityProvider?: boolean; signalDriversProvider?: boolean } }
-    }
-    client.supportsConnectivity = init?.capabilities?.experimental?.moduleConnectivityProvider === true
-    client.supportsSignalDrivers = init?.capabilities?.experimental?.signalDriversProvider === true
-    client.notify('initialized', {})
-    options.log?.(`circt-verilog-lsp-server started (connectivity ${client.supportsConnectivity ? 'supported' : 'not supported'})`)
+    const client = new VerilogLspClient(
+      (m, p) => server.request(m, p),
+      experimental,
+      (m, p) => server.notify(m, p),
+      () => server.dispose()
+    )
+    options.log?.(
+      `circt-verilog-lsp-server started (connectivity ${client.supportsConnectivity}, drivers ${client.supportsSignalDrivers}, sources ${client.supportsSourceLocations})`
+    )
     return client
   }
 
@@ -206,20 +274,33 @@ export class VerilogLspClient {
     return (r ?? undefined) as LspPortConnection | undefined
   }
 
+  /** Ports and declarations of `moduleName`, defined in `svFile`. */
+  async moduleSymbols(svFile: string, moduleName: string): Promise<LspModuleSymbols | undefined> {
+    const uri = await this.open(svFile)
+    const r = await this.request('circt/moduleSymbols', { textDocument: { uri }, module: moduleName })
+    return (r ?? undefined) as LspModuleSymbols | undefined
+  }
+
+  /** Where `signal` of `moduleName` is driven, read or connected. */
+  async signalSources(svFile: string, moduleName: string, signal: string, instance?: string): Promise<LspUse[]> {
+    const uri = await this.open(svFile)
+    const r = (await this.request('circt/signalSources', { textDocument: { uri }, module: moduleName, signal, instance })) as
+      | { uses: LspUse[] }
+      | null
+    return r?.uses ?? []
+  }
+
+  /** Signals of the modules of `svFile` located at `line` of `file`. */
+  async signalsAtSource(svFile: string, file: string, line: number): Promise<LspSignalAt[]> {
+    const uri = await this.open(svFile)
+    const r = await this.request('circt/signalsAtSource', { textDocument: { uri }, file, line })
+    return (r ?? []) as LspSignalAt[]
+  }
+
   /** A DriverQuery; replies without values are cached. `svFileOf` locates a
    *  module's file. */
   driverQuery(svFileOf: (module: HglddModule) => string | undefined): DriverQuery {
-    const cache = new Map<string, Promise<unknown>>()
-    const cached = <T>(key: string, f: () => Promise<T | undefined>): Promise<T | undefined> => {
-      let p = cache.get(key) as Promise<T | undefined> | undefined
-      if (!p) {
-        p = f()
-        // A failed request is tried again next time.
-        p.catch(() => cache.delete(key))
-        cache.set(key, p)
-      }
-      return p
-    }
+    const cached = cache()
     return {
       drivers: (module, signal, values) => {
         const file = svFileOf(module)
@@ -242,14 +323,38 @@ export class VerilogLspClient {
     }
   }
 
-  private async open(svFile: string): Promise<string> {
-    const uri = pathToFileURL(path.resolve(svFile)).href
-    if (!this.opened.has(uri)) {
-      const text = await fs.readFile(svFile, 'utf8')
-      this.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'verilog', version: 1, text } })
-      this.opened.add(uri)
+  /** VerilogSources over the modules `modules`, whose files `svFileOf`
+   *  locates; replies are cached. */
+  verilogSources(modules: () => Iterable<HglddModule>, svFileOf: (module: HglddModule) => string | undefined): VerilogSources {
+    const cached = cache()
+    return {
+      symbols: (module) => {
+        const file = svFileOf(module)
+        return file ? cached(`s\0${module.moduleName}`, () => this.moduleSymbols(file, module.moduleName)) : Promise.resolve(undefined)
+      },
+      uses: async (module, signal, instance) => {
+        const file = svFileOf(module)
+        if (!file) {
+          return []
+        }
+        return (await cached(`u\0${module.moduleName}\0${instance ?? ''}\0${signal}`, () =>
+          this.signalSources(file, module.moduleName, signal, instance)
+        ))!
+      },
+      signalsAt: async (file, line) => {
+        const files = new Set<string>()
+        for (const m of modules()) {
+          const f = svFileOf(m)
+          if (f) {
+            files.add(f)
+          }
+        }
+        const all = await Promise.all(
+          [...files].map((sv) => cached(`a\0${sv}\0${path.basename(file)}\0${line}`, () => this.signalsAtSource(sv, file, line)))
+        )
+        return all.flatMap((r) => r ?? [])
+      },
     }
-    return uri
   }
 
   /** A loader for HierarchyConnectivity; `svFileOf` locates a module's file. */
@@ -265,79 +370,32 @@ export class VerilogLspClient {
   }
 
   dispose(): void {
-    if (!this.exited) {
-      this.notify('exit', null)
-      this.proc.kill()
-    }
+    this.onDispose()
   }
 
-  private notify(method: string, params: unknown) {
-    this.write({ jsonrpc: '2.0', method, params })
-  }
-
-  private request(method: string, params: unknown): Promise<unknown> {
-    if (this.exited) {
-      return Promise.reject(new Error('circt-verilog-lsp-server is not running'))
-    }
-    const id = this.nextId++
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id)
-        reject(new Error(`${method}: no reply from circt-verilog-lsp-server`))
-      }, this.options.timeoutMs ?? 30000)
-      this.pending.set(id, {
-        resolve: (v) => {
-          clearTimeout(timer)
-          resolve(v)
-        },
-        reject: (e) => {
-          clearTimeout(timer)
-          reject(e)
-        },
-      })
-      this.write({ jsonrpc: '2.0', id, method, params })
-    })
-  }
-
-  private write(msg: object) {
-    const body = Buffer.from(JSON.stringify(msg), 'utf8')
-    this.proc.stdin!.write(Buffer.concat([Buffer.from(`Content-Length: ${body.length}\r\n\r\n`), body]))
-  }
-
-  private onData(chunk: Buffer) {
-    this.buffer = Buffer.concat([this.buffer, chunk])
-    for (;;) {
-      const sep = this.buffer.indexOf('\r\n\r\n')
-      if (sep < 0) {
-        return
-      }
-      const header = /Content-Length:\s*(\d+)/i.exec(this.buffer.subarray(0, sep).toString())
-      if (!header) {
-        // Not a header we understand; drop it rather than stalling forever.
-        this.buffer = this.buffer.subarray(sep + 4)
-        continue
-      }
-      const len = Number(header[1])
-      if (this.buffer.length < sep + 4 + len) {
-        return
-      }
-      const body = this.buffer.subarray(sep + 4, sep + 4 + len).toString('utf8')
-      this.buffer = this.buffer.subarray(sep + 4 + len)
-      let msg: { id?: number; result?: unknown; error?: { message: string }; method?: string }
-      try {
-        msg = JSON.parse(body)
-      } catch {
-        continue
-      }
-      if (msg.id !== undefined && msg.method === undefined) {
-        const p = this.pending.get(msg.id)
-        this.pending.delete(msg.id)
-        if (msg.error) {
-          p?.reject(new Error(msg.error.message))
-        } else {
-          p?.resolve(msg.result)
-        }
+  private async open(svFile: string): Promise<string> {
+    const uri = pathToFileURL(path.resolve(svFile)).href
+    if (!this.opened.has(uri)) {
+      this.opened.add(uri)
+      const text = await fs.readFile(svFile, 'utf8').catch(() => undefined)
+      if (text !== undefined) {
+        this.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'verilog', version: 1, text } })
       }
     }
+    return uri
+  }
+}
+
+/** A cache of promises by key; a failed request is tried again next time. */
+function cache() {
+  const entries = new Map<string, Promise<unknown>>()
+  return <T>(key: string, f: () => Promise<T | undefined>): Promise<T | undefined> => {
+    let p = entries.get(key) as Promise<T | undefined> | undefined
+    if (!p) {
+      p = f()
+      p.catch(() => entries.delete(key))
+      entries.set(key, p)
+    }
+    return p
   }
 }

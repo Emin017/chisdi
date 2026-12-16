@@ -1,4 +1,4 @@
-import { test, describe, before } from 'node:test'
+import { test, describe, before, after } from 'node:test'
 import * as assert from 'node:assert/strict'
 import * as fsp from 'fs/promises'
 import * as path from 'path'
@@ -7,10 +7,10 @@ import { HglddIndex } from '../hgldd/index'
 import { HglddModule } from '../hgldd/types'
 import { BundleNode, bundleOf, moduleContents, sourceName } from '../hgldd/bundles'
 import { BundleGrouper, GroupInfo, Placement, bundleTitle, portName } from '../grouping'
-import { parseModuleNets } from '../connectivity/svConnectivity'
 import { ScalaSources } from '../scalaBundles'
 
 import { FIXTURES, FANGSHAN_FIXTURES, needsFangshan } from './fixtures'
+import { VERILOG_SERVER, verilogServer } from './recordedServer'
 
 const SRC = path.join(FANGSHAN_FIXTURES, 'fangshan-src/fangshan/src')
 
@@ -106,17 +106,20 @@ describe('bundle trees', () => {
   })
 })
 
-describe('BundleGrouper', { skip: needsFangshan }, () => {
+describe('BundleGrouper', { skip: needsFangshan || (!VERILOG_SERVER && 'set CIRCT_VERILOG_LSP to run') }, () => {
   let index: HglddIndex
   let grouper: BundleGrouper
   const registered = new Map<number, GroupInfo>()
   let at: Placement
+  let stop: () => Promise<void>
+  after(() => stop?.())
   before(async () => {
     index = (await loadHgldd([path.join(FANGSHAN_FIXTURES, 'fangshan')])).index
-    const ports = async (m: HglddModule) => {
-      const text = await fsp.readFile(path.join(FANGSHAN_FIXTURES, 'fangshan', `${m.moduleName}.sv`), 'utf8')
-      return new Set(parseModuleNets(text, m.moduleName, '', new Set(index.modules.keys()))!.ports.keys())
-    }
+    const sv = (m: HglddModule) => path.join(FANGSHAN_FIXTURES, 'fangshan', `${m.moduleName}.sv`)
+    const server = await verilogServer([...index.modules.values()].map(sv))
+    stop = server.dispose
+    const ports = async (m: HglddModule) =>
+      new Set((await server.client.moduleSymbols(sv(m), m.moduleName))?.ports.map((p) => p.name) ?? [])
     grouper = new BundleGrouper(index, ports, (id, info) => registered.set(id, info))
     at = {
       root: index.modules.get('FangShanTestBench')!,

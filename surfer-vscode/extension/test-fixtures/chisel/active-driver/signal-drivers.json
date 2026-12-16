@@ -1,5 +1,5 @@
 {
- "[\"drivers\",\"M\",\"_GEN\",null]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"_GEN\",\"textDocument\":{\"uri\":\"test:///M.sv\"},\"values\":{\"a\":\"0011\",\"b\":\"1100\",\"s\":\"1\",\"t\":\"0\"}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -19,41 +19,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": false
-   }
-  ],
-  "needs": [
-   "_sel_T",
-   "a",
-   "b",
-   "s",
-   "t"
-  ],
-  "signal": {
-   "name": "_GEN"
-  }
- },
- "[\"drivers\",\"M\",\"_GEN\",{\"a\":\"0011\",\"b\":\"1100\",\"s\":\"1\",\"t\":\"0\"}]": {
-  "childPorts": {},
-  "drivers": [
-   {
-    "lhs": [
-     "_GEN"
-    ],
-    "location": {
-     "range": {
-      "end": {
-       "character": 17,
-       "line": 15
-      },
-      "start": {
-       "character": 13,
-       "line": 15
-      }
-     },
-     "uri": "test:///M.sv"
-    },
-    "procedural": false
+    "procedural": false,
+    "sources": []
    }
   ],
   "evaluation": {
@@ -85,7 +52,7 @@
    "name": "_GEN"
   }
  },
- "[\"drivers\",\"M\",\"_GEN\",{\"a\":\"0011\",\"b\":\"1100\",\"s\":\"1\",\"t\":\"1\"}]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"_GEN\",\"textDocument\":{\"uri\":\"test:///M.sv\"},\"values\":{\"a\":\"0011\",\"b\":\"1100\",\"s\":\"1\",\"t\":\"1\"}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -105,7 +72,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": false
+    "procedural": false,
+    "sources": []
    }
   ],
   "evaluation": {
@@ -137,7 +105,42 @@
    "name": "_GEN"
   }
  },
- "[\"drivers\",\"M\",\"a\",null]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"_GEN\",\"textDocument\":{\"uri\":\"test:///M.sv\"}}]": {
+  "childPorts": {},
+  "drivers": [
+   {
+    "lhs": [
+     "_GEN"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 17,
+       "line": 15
+      },
+      "start": {
+       "character": 13,
+       "line": 15
+      }
+     },
+     "uri": "test:///M.sv"
+    },
+    "procedural": false,
+    "sources": []
+   }
+  ],
+  "needs": [
+   "_sel_T",
+   "a",
+   "b",
+   "s",
+   "t"
+  ],
+  "signal": {
+   "name": "_GEN"
+  }
+ },
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"a\",\"textDocument\":{\"uri\":\"test:///M.sv\"}}]": {
   "childPorts": {},
   "drivers": [],
   "needs": [],
@@ -146,7 +149,7 @@
    "name": "a"
   }
  },
- "[\"drivers\",\"M\",\"m\",null]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"m\",\"textDocument\":{\"uri\":\"test:///M.sv\"},\"values\":{\"a\":\"0011\",\"b\":\"1100\",\"en\":\"0\",\"s\":\"1\",\"t\":\"0\"}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -166,43 +169,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": false
-   }
-  ],
-  "needs": [
-   "en",
-   "_GEN",
-   "_sel_T",
-   "a",
-   "b",
-   "s",
-   "t"
-  ],
-  "signal": {
-   "name": "m"
-  }
- },
- "[\"drivers\",\"M\",\"m\",{\"a\":\"0011\",\"b\":\"1100\",\"en\":\"0\",\"s\":\"1\",\"t\":\"0\"}]": {
-  "childPorts": {},
-  "drivers": [
-   {
-    "lhs": [
-     "m"
-    ],
-    "location": {
-     "range": {
-      "end": {
-       "character": 14,
-       "line": 16
-      },
-      "start": {
-       "character": 13,
-       "line": 16
-      }
-     },
-     "uri": "test:///M.sv"
-    },
-    "procedural": false
+    "procedural": false,
+    "sources": []
    }
   ],
   "evaluation": {
@@ -233,7 +201,7 @@
    "name": "m"
   }
  },
- "[\"drivers\",\"M\",\"m\",{\"a\":\"0011\",\"b\":\"1100\",\"en\":\"1\",\"s\":\"1\",\"t\":\"0\"}]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"m\",\"textDocument\":{\"uri\":\"test:///M.sv\"},\"values\":{\"a\":\"0011\",\"b\":\"1100\",\"en\":\"1\",\"s\":\"1\",\"t\":\"0\"}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -253,7 +221,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": false
+    "procedural": false,
+    "sources": []
    }
   ],
   "evaluation": {
@@ -287,7 +256,7 @@
    "name": "m"
   }
  },
- "[\"drivers\",\"M\",\"m\",{\"a\":\"0011\",\"b\":\"1100\",\"en\":\"1\",\"s\":\"1\",\"t\":\"1\"}]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"m\",\"textDocument\":{\"uri\":\"test:///M.sv\"},\"values\":{\"a\":\"0011\",\"b\":\"1100\",\"en\":\"1\",\"s\":\"1\",\"t\":\"1\"}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -307,7 +276,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": false
+    "procedural": false,
+    "sources": []
    }
   ],
   "evaluation": {
@@ -341,7 +311,7 @@
    "name": "m"
   }
  },
- "[\"drivers\",\"M\",\"m\",{\"a\":\"0011\",\"b\":\"1100\",\"en\":\"x\",\"s\":\"1\",\"t\":\"0\"}]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"m\",\"textDocument\":{\"uri\":\"test:///M.sv\"},\"values\":{\"a\":\"0011\",\"b\":\"1100\",\"en\":\"x\",\"s\":\"1\",\"t\":\"0\"}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -361,7 +331,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": false
+    "procedural": false,
+    "sources": []
    }
   ],
   "evaluation": {
@@ -396,38 +367,44 @@
    "name": "m"
   }
  },
- "[\"drivers\",\"M\",\"q\",null]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"m\",\"textDocument\":{\"uri\":\"test:///M.sv\"}}]": {
   "childPorts": {},
   "drivers": [
    {
     "lhs": [
-     "q"
+     "m"
     ],
     "location": {
      "range": {
       "end": {
        "character": 14,
-       "line": 23
+       "line": 16
       },
       "start": {
-       "character": 9,
-       "line": 23
+       "character": 13,
+       "line": 16
       }
      },
      "uri": "test:///M.sv"
     },
-    "procedural": false
+    "procedural": false,
+    "sources": []
    }
   ],
   "needs": [
-   "r"
+   "en",
+   "_GEN",
+   "_sel_T",
+   "a",
+   "b",
+   "s",
+   "t"
   ],
   "signal": {
-   "direction": "output",
-   "name": "q"
+   "name": "m"
   }
  },
- "[\"drivers\",\"M\",\"q\",{\"r\":\"1100\"}]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"q\",\"textDocument\":{\"uri\":\"test:///M.sv\"},\"values\":{\"r\":\"1100\"}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -447,7 +424,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": false
+    "procedural": false,
+    "sources": []
    }
   ],
   "evaluation": {
@@ -471,70 +449,39 @@
    "name": "q"
   }
  },
- "[\"drivers\",\"M\",\"r\",null]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"q\",\"textDocument\":{\"uri\":\"test:///M.sv\"}}]": {
   "childPorts": {},
   "drivers": [
    {
-    "clock": [
-     {
-      "edge": "posedge",
-      "signal": "clock"
-     }
-    ],
     "lhs": [
-     "r"
+     "q"
     ],
     "location": {
      "range": {
       "end": {
-       "character": 15,
-       "line": 19
+       "character": 14,
+       "line": 23
       },
       "start": {
-       "character": 6,
-       "line": 19
+       "character": 9,
+       "line": 23
       }
      },
      "uri": "test:///M.sv"
     },
-    "procedural": true
-   },
-   {
-    "clock": [
-     {
-      "edge": "posedge",
-      "signal": "clock"
-     }
-    ],
-    "lhs": [
-     "r"
-    ],
-    "location": {
-     "range": {
-      "end": {
-       "character": 12,
-       "line": 21
-      },
-      "start": {
-       "character": 6,
-       "line": 21
-      }
-     },
-     "uri": "test:///M.sv"
-    },
-    "procedural": true
+    "procedural": false,
+    "sources": []
    }
   ],
   "needs": [
-   "reset",
-   "m",
-   "en"
+   "r"
   ],
   "signal": {
-   "name": "r"
+   "direction": "output",
+   "name": "q"
   }
  },
- "[\"drivers\",\"M\",\"r\",{\"en\":\"0\",\"m\":\"0111\",\"reset\":\"0\"}]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"r\",\"textDocument\":{\"uri\":\"test:///M.sv\"},\"values\":{\"en\":\"0\",\"m\":\"0111\",\"reset\":\"0\"}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -560,7 +507,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": true
+    "procedural": true,
+    "sources": []
    },
    {
     "clock": [
@@ -585,7 +533,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": true
+    "procedural": true,
+    "sources": []
    }
   ],
   "evaluation": {
@@ -613,7 +562,7 @@
    "name": "r"
   }
  },
- "[\"drivers\",\"M\",\"r\",{\"en\":\"1\",\"m\":\"0011\",\"reset\":\"0\"}]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"r\",\"textDocument\":{\"uri\":\"test:///M.sv\"},\"values\":{\"en\":\"1\",\"m\":\"0011\",\"reset\":\"0\"}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -639,7 +588,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": true
+    "procedural": true,
+    "sources": []
    },
    {
     "clock": [
@@ -664,7 +614,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": true
+    "procedural": true,
+    "sources": []
    }
   ],
   "evaluation": {
@@ -699,7 +650,7 @@
    "name": "r"
   }
  },
- "[\"drivers\",\"M\",\"r\",{\"en\":\"1\",\"m\":\"0011\",\"reset\":\"1\"}]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"r\",\"textDocument\":{\"uri\":\"test:///M.sv\"},\"values\":{\"en\":\"1\",\"m\":\"0011\",\"reset\":\"1\"}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -725,7 +676,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": true
+    "procedural": true,
+    "sources": []
    },
    {
     "clock": [
@@ -750,7 +702,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": true
+    "procedural": true,
+    "sources": []
    }
   ],
   "evaluation": {
@@ -778,7 +731,7 @@
    "name": "r"
   }
  },
- "[\"drivers\",\"M\",\"r\",{\"en\":\"1\",\"m\":\"1100\",\"reset\":\"0\"}]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"r\",\"textDocument\":{\"uri\":\"test:///M.sv\"},\"values\":{\"en\":\"1\",\"m\":\"1100\",\"reset\":\"0\"}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -804,7 +757,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": true
+    "procedural": true,
+    "sources": []
    },
    {
     "clock": [
@@ -829,7 +783,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": true
+    "procedural": true,
+    "sources": []
    }
   ],
   "evaluation": {
@@ -864,7 +819,7 @@
    "name": "r"
   }
  },
- "[\"drivers\",\"M\",\"r\",{\"en\":\"x\",\"m\":\"xxxx\",\"reset\":\"0\"}]": {
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"r\",\"textDocument\":{\"uri\":\"test:///M.sv\"},\"values\":{\"en\":\"x\",\"m\":\"xxxx\",\"reset\":\"0\"}}]": {
   "childPorts": {},
   "drivers": [
    {
@@ -890,7 +845,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": true
+    "procedural": true,
+    "sources": []
    },
    {
     "clock": [
@@ -915,7 +871,8 @@
      },
      "uri": "test:///M.sv"
     },
-    "procedural": true
+    "procedural": true,
+    "sources": []
    }
   ],
   "evaluation": {
@@ -942,5 +899,346 @@
   "signal": {
    "name": "r"
   }
+ },
+ "[\"circt/signalDrivers\",{\"module\":\"M\",\"signal\":\"r\",\"textDocument\":{\"uri\":\"test:///M.sv\"}}]": {
+  "childPorts": {},
+  "drivers": [
+   {
+    "clock": [
+     {
+      "edge": "posedge",
+      "signal": "clock"
+     }
+    ],
+    "lhs": [
+     "r"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 15,
+       "line": 19
+      },
+      "start": {
+       "character": 6,
+       "line": 19
+      }
+     },
+     "uri": "test:///M.sv"
+    },
+    "procedural": true,
+    "sources": []
+   },
+   {
+    "clock": [
+     {
+      "edge": "posedge",
+      "signal": "clock"
+     }
+    ],
+    "lhs": [
+     "r"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 12,
+       "line": 21
+      },
+      "start": {
+       "character": 6,
+       "line": 21
+      }
+     },
+     "uri": "test:///M.sv"
+    },
+    "procedural": true,
+    "sources": []
+   }
+  ],
+  "needs": [
+   "reset",
+   "m",
+   "en"
+  ],
+  "signal": {
+   "name": "r"
+  }
+ },
+ "initialize": {
+  "moduleConnectivityProvider": true,
+  "reservedWords": [
+   "accept_on",
+   "alias",
+   "always",
+   "always_comb",
+   "always_ff",
+   "always_latch",
+   "and",
+   "assert",
+   "assign",
+   "assume",
+   "attribute",
+   "automatic",
+   "before",
+   "begin",
+   "bind",
+   "bins",
+   "binsof",
+   "bit",
+   "break",
+   "buf",
+   "bufif0",
+   "bufif1",
+   "byte",
+   "case",
+   "casex",
+   "casez",
+   "cell",
+   "chandle",
+   "checker",
+   "class",
+   "clocking",
+   "cmos",
+   "config",
+   "const",
+   "constraint",
+   "context",
+   "continue",
+   "cover",
+   "covergroup",
+   "coverpoint",
+   "cross",
+   "deassign",
+   "default",
+   "defparam",
+   "design",
+   "disable",
+   "dist",
+   "do",
+   "edge",
+   "else",
+   "end",
+   "endattribute",
+   "endcase",
+   "endchecker",
+   "endclass",
+   "endclocking",
+   "endconfig",
+   "endfunction",
+   "endgenerate",
+   "endgroup",
+   "endinterface",
+   "endmodule",
+   "endpackage",
+   "endprimitive",
+   "endprogram",
+   "endproperty",
+   "endspecify",
+   "endsequence",
+   "endtable",
+   "endtask",
+   "enum",
+   "event",
+   "eventually",
+   "expect",
+   "export",
+   "extends",
+   "extern",
+   "final",
+   "first_match",
+   "for",
+   "force",
+   "foreach",
+   "forever",
+   "fork",
+   "forkjoin",
+   "function",
+   "generate",
+   "genvar",
+   "global",
+   "highz0",
+   "highz1",
+   "if",
+   "iff",
+   "ifnone",
+   "ignore_bins",
+   "illegal_bins",
+   "implements",
+   "implies",
+   "import",
+   "incdir",
+   "include",
+   "initial",
+   "initvar",
+   "inout",
+   "input",
+   "inside",
+   "instance",
+   "int",
+   "integer",
+   "interconnect",
+   "interface",
+   "intersect",
+   "join",
+   "join_any",
+   "join_none",
+   "large",
+   "let",
+   "liblist",
+   "library",
+   "local",
+   "localparam",
+   "logic",
+   "longint",
+   "macromodule",
+   "matches",
+   "medium",
+   "modport",
+   "module",
+   "nand",
+   "negedge",
+   "nettype",
+   "new",
+   "nexttime",
+   "nmos",
+   "nor",
+   "noshowcancelled",
+   "not",
+   "notif0",
+   "notif1",
+   "null",
+   "or",
+   "output",
+   "package",
+   "packed",
+   "parameter",
+   "pmos",
+   "posedge",
+   "primitive",
+   "priority",
+   "program",
+   "property",
+   "protected",
+   "pull0",
+   "pull1",
+   "pulldown",
+   "pullup",
+   "pulsestyle_onevent",
+   "pulsestyle_ondetect",
+   "pure",
+   "rand",
+   "randc",
+   "randcase",
+   "randsequence",
+   "rcmos",
+   "real",
+   "realtime",
+   "ref",
+   "reg",
+   "reject_on",
+   "release",
+   "repeat",
+   "restrict",
+   "return",
+   "rnmos",
+   "rpmos",
+   "rtran",
+   "rtranif0",
+   "rtranif1",
+   "s_always",
+   "s_eventually",
+   "s_nexttime",
+   "s_until",
+   "s_until_with",
+   "scalared",
+   "sequence",
+   "shortint",
+   "shortreal",
+   "showcancelled",
+   "signed",
+   "small",
+   "soft",
+   "solve",
+   "specify",
+   "specparam",
+   "static",
+   "strength",
+   "string",
+   "strong",
+   "strong0",
+   "strong1",
+   "struct",
+   "super",
+   "supply0",
+   "supply1",
+   "sync_accept_on",
+   "sync_reject_on",
+   "table",
+   "tagged",
+   "task",
+   "this",
+   "throughout",
+   "time",
+   "timeprecision",
+   "timeunit",
+   "tran",
+   "tranif0",
+   "tranif1",
+   "tri",
+   "tri0",
+   "tri1",
+   "triand",
+   "trior",
+   "trireg",
+   "type",
+   "typedef",
+   "union",
+   "unique",
+   "unique0",
+   "unsigned",
+   "until",
+   "until_with",
+   "untyped",
+   "use",
+   "uwire",
+   "var",
+   "vectored",
+   "virtual",
+   "void",
+   "wait",
+   "wait_order",
+   "wand",
+   "weak",
+   "weak0",
+   "weak1",
+   "while",
+   "wildcard",
+   "wire",
+   "with",
+   "within",
+   "wor",
+   "xnor",
+   "xor",
+   "INIT_RANDOM",
+   "INIT_RANDOM_PROLOG_",
+   "PRINTF_COND",
+   "PRINTF_COND_",
+   "STOP_COND",
+   "STOP_COND_",
+   "RANDOM",
+   "RANDOMIZE",
+   "RANDOMIZE_DELAY",
+   "RANDOMIZE_GARBAGE_ASSIGN",
+   "RANDOMIZE_INVALID_ASSIGN",
+   "RANDOMIZE_REG_INIT",
+   "RANDOMIZE_MEM_INIT",
+   "SYNTHESIS",
+   "PRINTF_COND",
+   "VCS",
+   "ENABLE_INITIAL_REG_"
+  ],
+  "signalDriversProvider": true,
+  "sourceLocationsProvider": true
  }
 }

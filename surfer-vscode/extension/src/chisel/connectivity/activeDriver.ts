@@ -17,8 +17,8 @@
 // statement whose selected operand is anything else.
 import { HglddIndex } from '../hgldd/index'
 import { HglddModule } from '../hgldd/types'
-import { SignalRef, moduleAtPath } from './svConnectivity'
-import { ClockEdge, DriverQuery, Location, LspValue, Values, locationLine } from './verilogLsp'
+import { SignalRef, moduleAtPath } from './hierarchy'
+import { ClockEdge, DriverQuery, Location, LspSource, LspValue, Values, locationLine } from './verilogLsp'
 
 /** A signal's value at a time, and when it last changed. */
 export interface WaveValue {
@@ -36,6 +36,8 @@ export interface DriverStep {
   /** The statement, or the port connection, that drives it. */
   file: string
   line: number
+  /** Its source locations, from firtool's location comments. */
+  sources: LspSource[]
   kind: 'assign' | 'procedural' | 'port'
   /** Time whose values decided this step. */
   time: bigint
@@ -51,6 +53,7 @@ export interface DriverCandidate {
   at: SignalRef
   file: string
   line: number
+  sources: LspSource[]
 }
 
 export type DriverResult =
@@ -99,7 +102,7 @@ export class ActiveDriver {
         if (reply.childOutput) {
           const out = reply.childOutput
           if (out.location) {
-            steps.push(portStep(at, out.location, time, [out.port]))
+            steps.push(portStep(at, out.location, out.sources, time, [out.port]))
           }
           at = { instancePath: [...at.instancePath, out.instance], signal: out.port }
           continue
@@ -122,7 +125,7 @@ export class ActiveDriver {
                 ?.selected?.names ?? reads
           }
           if (port.connection.location) {
-            steps.push(portStep(at, port.connection.location, time, reads))
+            steps.push(portStep(at, port.connection.location, port.connection.sources, time, reads))
           }
           if (plain) {
             at = { instancePath: parentPath, signal: plain }
@@ -140,7 +143,7 @@ export class ActiveDriver {
         }
       }
 
-      const candidates = stmts.map((s) => ({ at, ...locationLine(s.location) }))
+      const candidates = stmts.map((s) => ({ at, ...locationLine(s.location), sources: s.sources ?? [] }))
       // Registers are decided just before the clock edge that assigned them.
       const clock = stmts.find((s) => s.clock && s.clock.length > 0)?.clock
       let sample = time
@@ -203,6 +206,7 @@ export class ActiveDriver {
       steps.push({
         at,
         ...locationLine(s.location),
+        sources: s.sources ?? [],
         kind: s.procedural ? 'procedural' : 'assign',
         time: sample,
         edge,
@@ -316,8 +320,8 @@ function levelOf(bits: string): 0 | 1 | undefined {
       : undefined
 }
 
-function portStep(at: SignalRef, location: Location, time: bigint, reads: string[]): DriverStep {
-  return { at, ...locationLine(location), kind: 'port', time, decisions: [], reads }
+function portStep(at: SignalRef, location: Location, sources: LspSource[] | undefined, time: bigint, reads: string[]): DriverStep {
+  return { at, ...locationLine(location), sources: sources ?? [], kind: 'port', time, decisions: [], reads }
 }
 
 function describe(values: LspValue[]): string[] {
