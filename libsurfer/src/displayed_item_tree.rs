@@ -450,6 +450,17 @@ impl DisplayedItemTree {
             .dedup()
             .collect_vec();
 
+        // An item inside the subtree of another moved item moves with it; listing
+        // both would drain the subtree twice.
+        for (i, ItemIndex(inner)) in indices.iter().enumerate() {
+            if indices[i + 1..]
+                .iter()
+                .any(|ItemIndex(outer)| *inner < self.subtree_end(*outer))
+            {
+                return Err(MoveError::CircularMove);
+            }
+        }
+
         let mut result = self.items.clone();
         let mut extracted = vec![];
 
@@ -699,6 +710,24 @@ mod tests {
             (4, 0, true, false),
             (5, 0, true, false),
         ])
+    }
+
+    #[test]
+    fn test_move_items_rejects_item_inside_moved_item() {
+        // 3 and its child 30 both listed: moving 3 already moves 30.
+        let mut tree = test_tree();
+        let before = tree.items.clone();
+        assert_eq!(
+            tree.move_items(
+                vec![ItemIndex(5), ItemIndex(6)],
+                TargetPosition {
+                    before: ItemIndex(0),
+                    level: 0,
+                },
+            ),
+            Err(MoveError::CircularMove)
+        );
+        assert_eq!(tree.items, before);
     }
 
     #[test]
