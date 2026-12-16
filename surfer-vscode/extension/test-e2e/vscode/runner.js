@@ -85,7 +85,18 @@ runTests({
     CHISEL_E2E_EXPECT_CONNECTIVITY: lsp ? 'circt-verilog-lsp-server' : 'verilog-text',
     CHISDI_FANGSHAN_FIXTURES: fixtures,
   },
-  launchArgs: [workspace, '--disable-extensions', '--user-data-dir', path.join(tmp, 'user'), '--skip-welcome', '--skip-release-notes'],
+  launchArgs: [
+    workspace,
+    '--disable-extensions',
+    '--user-data-dir',
+    path.join(tmp, 'user'),
+    '--skip-welcome',
+    '--skip-release-notes',
+    // Surfer draws with WebGL.  Without a usable GPU (CI runners), Chromium
+    // only runs WebGL on its software renderer when allowed to; otherwise
+    // Surfer never starts and never answers the WCP greeting.
+    '--enable-unsafe-swiftshader',
+  ],
 })
   .then(
     () => console.log('chisel e2e: passed'),
