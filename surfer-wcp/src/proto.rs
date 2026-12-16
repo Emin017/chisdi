@@ -1,5 +1,5 @@
-use num::{BigInt, FromPrimitive};
-use serde::{Deserialize, Deserializer, Serialize, de};
+use num::{BigInt, FromPrimitive, ToPrimitive};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use serde_json::Number;
 
 /// A reference to a currently displayed item.
@@ -47,14 +47,45 @@ pub struct VariableGroup {
 #[serde(tag = "command")]
 #[allow(non_camel_case_types)]
 pub enum WcpResponse {
-    get_item_list { ids: Vec<DisplayedItemRef> },
-    get_item_info { results: Vec<ItemInfo> },
-    add_items { ids: Vec<DisplayedItemRef> },
-    add_variables { ids: Vec<DisplayedItemRef> },
-    add_scope { ids: Vec<DisplayedItemRef> },
-    add_markers { ids: Vec<DisplayedItemRef> },
-    add_group { id: DisplayedItemRef },
+    get_item_list {
+        ids: Vec<DisplayedItemRef>,
+    },
+    get_item_info {
+        results: Vec<ItemInfo>,
+    },
+    add_items {
+        ids: Vec<DisplayedItemRef>,
+    },
+    add_variables {
+        ids: Vec<DisplayedItemRef>,
+    },
+    add_scope {
+        ids: Vec<DisplayedItemRef>,
+    },
+    add_markers {
+        ids: Vec<DisplayedItemRef>,
+    },
+    add_group {
+        id: DisplayedItemRef,
+    },
+    /// The values asked for by [`WcpCommand::get_values`], in the same order;
+    /// `None` for variables the waveform does not contain.
+    get_values {
+        values: Vec<Option<VariableValueAt>>,
+    },
     ack,
+}
+
+/// The value of a variable at a time.
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub struct VariableValueAt {
+    /// Bits, most significant first: `0`, `1`, `x`, `z` (as the waveform
+    /// format has them).
+    pub value: String,
+    /// When the variable took this value. Absent if it has no value yet at
+    /// the requested time, in which case `value` is empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
@@ -94,6 +125,16 @@ pub enum WcpEvent {
         id: DisplayedItemRef,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         variable: Option<String>,
+    },
+    /// "Show driver" on a variable: the client is expected to show what
+    /// drives it at `timestamp`, the cursor time.
+    show_driver {
+        variable: String,
+        #[serde(
+            serialize_with = "serialize_timestamp",
+            deserialize_with = "deserialize_timestamp"
+        )]
+        timestamp: BigInt,
     },
 }
 
@@ -259,6 +300,14 @@ pub enum WcpCommand {
         #[serde(deserialize_with = "deserialize_timestamp")]
         timestamp: BigInt,
     },
+    /// The values of `variables` (full paths) at `timestamp`. Variables are
+    /// loaded as needed, without being added to the view.
+    /// Responds with [`WcpResponse::get_values`] once they are loaded.
+    get_values {
+        variables: Vec<String>,
+        #[serde(deserialize_with = "deserialize_timestamp")]
+        timestamp: BigInt,
+    },
     /// Shut down the WCP server.
     // FIXME: What does this mean? Does it kill the server, the current connection or surfer itself?
     shutdown,
@@ -283,6 +332,19 @@ impl WcpCSMessage {
             version: version.to_string(),
             commands,
         }
+    }
+}
+
+fn serialize_timestamp<S>(timestamp: &BigInt, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    if let Some(t) = timestamp.to_i64() {
+        serializer.serialize_i64(t)
+    } else if let Some(t) = timestamp.to_u64() {
+        serializer.serialize_u64(t)
+    } else {
+        serializer.serialize_f64(timestamp.to_f64().unwrap_or(f64::NAN))
     }
 }
 

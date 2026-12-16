@@ -12,6 +12,7 @@ use eyre::Result;
 use eyre::bail;
 use futures::Future;
 use num::BigInt;
+use serde_json::json;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc::{Receiver, Sender};
 
@@ -175,6 +176,7 @@ async fn greet(tx: &Sender<WcpCSMessage>, rx: &mut Receiver<WcpSCMessage>) -> Re
         "set_viewport_range_to",
         "add_group",
         "set_variable_groups",
+        "get_values",
     ];
     assert_eq!(commands, e_commands);
 
@@ -665,4 +667,103 @@ wcp_test! {
         expect_ack(&mut rx).await?;
         Ok(())
     }
+}
+
+wcp_test! {
+    get_values_loads_without_adding,
+    (tx, rx) {
+        load_file(&tx, &mut rx, "../examples/counter.vcd").await?;
+        send_commands(
+            &tx,
+            vec![
+                WcpCommand::get_values {
+                    variables: vec![
+                        "tb.dut.counter".to_string(),
+                        "tb.clk".to_string(),
+                        "tb._tmp".to_string(),
+                        "tb.no_such_variable".to_string(),
+                    ],
+                    timestamp: BigInt::from(135),
+                },
+                // Answered after get_values, which waits for its variables.
+                WcpCommand::get_item_list,
+                WcpCommand::get_values {
+                    variables: vec!["tb.clk".to_string()],
+                    timestamp: BigInt::from(-5),
+                },
+            ],
+        )
+        .await?;
+
+        expect_response!(rx, WcpSCMessage::response(WcpResponse::get_values { values }));
+        let values = values
+            .into_iter()
+            .map(|v| v.map(|v| (v.value, v.since)))
+            .collect_vec();
+        assert_eq!(
+            values,
+            vec![
+                Some(("0010".to_string(), Some(130))),
+                Some(("1".to_string(), Some(130))),
+                Some(("x".to_string(), Some(0))),
+                None,
+            ]
+        );
+
+        expect_response!(rx, WcpSCMessage::response(WcpResponse::get_item_list { ids }));
+        assert!(ids.is_empty(), "get_values must not add items, got {ids:?}");
+
+        expect_response!(rx, WcpSCMessage::response(WcpResponse::get_values { values }));
+        assert_eq!(values, vec![None]);
+
+        Ok(())
+    }
+}
+
+#[test]
+fn show_driver_carries_the_cursor_as_a_number() {
+    let event = WcpSCMessage::event(WcpEvent::show_driver {
+        variable: "tb.dut.counter".to_string(),
+        timestamp: BigInt::from(130),
+    });
+    let value = serde_json::to_value(&event).unwrap();
+    assert_eq!(
+        value,
+        json!({"type": "event", "event": "show_driver", "variable": "tb.dut.counter", "timestamp": 130})
+    );
+    assert_eq!(
+        serde_json::from_value::<WcpSCMessage>(value).unwrap(),
+        event
+    );
+}
+
+#[test]
+fn get_values_round_trip() {
+    let command: WcpCSMessage = serde_json::from_value(json!({
+        "type": "command", "command": "get_values",
+        "variables": ["tb.clk", "tb.nope"], "timestamp": 135
+    }))
+    .unwrap();
+    assert_eq!(
+        command,
+        WcpCSMessage::command(WcpCommand::get_values {
+            variables: vec!["tb.clk".to_string(), "tb.nope".to_string()],
+            timestamp: BigInt::from(135),
+        })
+    );
+
+    let response = WcpSCMessage::response(WcpResponse::get_values {
+        values: vec![
+            Some(proto::VariableValueAt {
+                value: "1".to_string(),
+                since: Some(130),
+            }),
+            None,
+        ],
+    });
+    assert_eq!(
+        serde_json::to_value(&response).unwrap(),
+        json!({"type": "response", "command": "get_values",
+               "values": [{"value": "1", "since": 130}, null]})
+    );
 }

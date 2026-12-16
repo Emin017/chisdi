@@ -66,6 +66,11 @@ pub struct SystemState {
     pub(crate) wcp_client_capabilities: WcpClientCapabilities,
     /// Variable groups a WCP client supplied, by scope path.
     pub(crate) variable_groups: std::collections::HashMap<String, Vec<surfer_wcp::VariableGroup>>,
+    /// A `get_values` command waiting for its variables to load. Later WCP
+    /// messages are held until it is answered, so that responses keep the
+    /// order of the commands.
+    pub(crate) wcp_pending_values: Option<crate::wcp::PendingValues>,
+    pub(crate) wcp_held_messages: VecDeque<surfer_wcp::WcpCSMessage>,
 
     /// The draw commands for every variable currently selected
     // For performance reasons, these need caching so we have them in a RefCell for interior
@@ -177,6 +182,8 @@ impl SystemState {
             wcp_greeted_signal: Arc::new(AtomicBool::new(false)),
             wcp_client_capabilities: WcpClientCapabilities::new(),
             variable_groups: std::collections::HashMap::new(),
+            wcp_pending_values: None,
+            wcp_held_messages: VecDeque::new(),
             gesture_start_location: None,
             gesture_start_time: None,
 

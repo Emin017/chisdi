@@ -2,6 +2,13 @@ use crate::displayed_item;
 use crate::displayed_item::DisplayedItemRef;
 
 pub mod wcp_handler;
+
+/// A `get_values` command whose variables are still loading.
+pub(crate) struct PendingValues {
+    pub variables: Vec<crate::wave_container::VariableRef>,
+    pub timestamp: num::BigInt,
+    pub since: web_time::Instant,
+}
 #[cfg(not(target_arch = "wasm32"))]
 pub mod wcp_server;
 

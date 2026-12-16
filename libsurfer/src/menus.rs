@@ -697,6 +697,22 @@ impl SystemState {
                         block_on(ch.send(WcpSCMessage::event(WcpEvent::add_loads { variable })))
                     });
                 }
+                if self.wcp_client_capabilities.show_driver {
+                    let button = ui
+                        .add_enabled(waves.cursor.is_some(), Button::new("Show driver"))
+                        .on_disabled_hover_text("Place the cursor first");
+                    if button.clicked()
+                        && let Some(timestamp) = waves.cursor.clone()
+                    {
+                        let variable = variable.variable_ref.full_path_string_no_index();
+                        self.channels.wcp_s2c_sender.as_ref().map(|ch| {
+                            block_on(ch.send(WcpSCMessage::event(WcpEvent::show_driver {
+                                variable,
+                                timestamp,
+                            })))
+                        });
+                    }
+                }
                 if self.wcp_client_capabilities.show_connections
                     && ui.button("Show connections").clicked()
                 {

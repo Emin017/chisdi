@@ -13,7 +13,17 @@ use std::sync::atomic::Ordering;
 use surfer_translation_types::ScopeRef;
 use tracing::{trace, warn};
 
-use surfer_wcp::{ItemInfo, MarkerInfo, WcpCSMessage, WcpCommand, WcpResponse, WcpSCMessage};
+use num::ToPrimitive;
+use surfer_translation_types::VariableValue;
+use surfer_wcp::{
+    ItemInfo, MarkerInfo, VariableValueAt, WcpCSMessage, WcpCommand, WcpResponse, WcpSCMessage,
+};
+
+use super::PendingValues;
+
+/// How long a `get_values` command waits for its variables to load before
+/// answering without them.
+const VALUES_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 impl SystemState {
     pub fn handle_wcp_commands(&mut self) {
@@ -21,11 +31,10 @@ impl SystemState {
             return;
         };
 
-        let mut messages = vec![];
         loop {
             match receiver.try_recv() {
                 Ok(command) => {
-                    messages.push(command);
+                    self.wcp_held_messages.push_back(command);
                 }
                 Err(tokio::sync::mpsc::error::TryRecvError::Empty) => break,
                 Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => {
@@ -34,9 +43,58 @@ impl SystemState {
                 }
             }
         }
-        for message in messages {
+        // A `get_values` waiting for its variables holds back later messages.
+        self.answer_pending_values();
+        while self.wcp_pending_values.is_none() {
+            let Some(message) = self.wcp_held_messages.pop_front() else {
+                break;
+            };
             self.handle_wcp_cs_message(&message);
         }
+    }
+
+    /// Answers the pending `get_values` command once all its variables are
+    /// loaded (or after `VALUES_TIMEOUT`).
+    fn answer_pending_values(&mut self) {
+        let Some(pending) = &self.wcp_pending_values else {
+            return;
+        };
+        let timed_out = pending.since.elapsed() > VALUES_TIMEOUT;
+        let Some(container) = self.user.waves.as_ref().and_then(|w| w.inner.as_waves()) else {
+            self.wcp_pending_values = None;
+            self.send_error("get_values", vec![], "No waveform loaded");
+            return;
+        };
+        // Times before the start have no values.
+        let time = pending.timestamp.to_biguint();
+        let mut values = Vec::with_capacity(pending.variables.len());
+        for variable in &pending.variables {
+            let result = time.as_ref().map(|t| container.query_variable(variable, t));
+            values.push(match result {
+                // Not loaded yet.
+                Some(Ok(None)) if !timed_out => return,
+                Some(Ok(Some(query))) => Some(match query.current {
+                    Some((since, value)) => {
+                        let width = container
+                            .variable_meta(variable)
+                            .ok()
+                            .and_then(|meta| meta.num_bits);
+                        VariableValueAt {
+                            value: value_bits(&value, width),
+                            since: since.to_u64(),
+                        }
+                    }
+                    None => VariableValueAt {
+                        value: String::new(),
+                        since: None,
+                    },
+                }),
+                // Unknown variables, times before the start, timeouts.
+                _ => None,
+            });
+        }
+        self.wcp_pending_values = None;
+        self.send_response(WcpResponse::get_values { values });
     }
 
     fn handle_wcp_cs_message(&mut self, message: &WcpCSMessage) {
@@ -382,6 +440,35 @@ impl SystemState {
                         self.update(Message::CursorSet(timestamp.to_owned()));
                         self.send_response(WcpResponse::ack);
                     }
+                    WcpCommand::get_values {
+                        variables,
+                        timestamp,
+                    } => {
+                        let Some(container) = self
+                            .user
+                            .waves
+                            .as_mut()
+                            .and_then(|w| w.inner.as_waves_mut())
+                        else {
+                            self.send_error("get_values", vec![], "No waveform loaded");
+                            return;
+                        };
+                        let variables = variables
+                            .iter()
+                            .map(|v| VariableRef::from_hierarchy_string(v))
+                            .collect_vec();
+                        match container.load_variables(variables.iter()) {
+                            Ok(Some(cmd)) => self.load_variables(cmd),
+                            Ok(None) => {}
+                            Err(e) => warn!("get_values: failed to load variables: {e:#}"),
+                        }
+                        self.wcp_pending_values = Some(PendingValues {
+                            variables,
+                            timestamp: timestamp.clone(),
+                            since: web_time::Instant::now(),
+                        });
+                        self.answer_pending_values();
+                    }
                     WcpCommand::shutdown => {
                         warn!("WCP Shutdown message should not reach this place");
                     }
@@ -413,6 +500,9 @@ impl SystemState {
                     }
                     if commands.iter().any(|s| s == "add_variable_group") {
                         self.wcp_client_capabilities.add_variable_group = true;
+                    }
+                    if commands.iter().any(|s| s == "show_driver") {
+                        self.wcp_client_capabilities.show_driver = true;
                     }
                     self.wcp_greeted_signal.store(true, Ordering::Relaxed);
                     self.wcp_greeted_signal.store(true, Ordering::Relaxed);
@@ -451,6 +541,7 @@ impl SystemState {
             "set_viewport_range_to",
             "add_group",
             "set_variable_groups",
+            "get_values",
         ]
         .into_iter()
         .map(str::to_string)
@@ -489,4 +580,26 @@ impl SystemState {
             .map(|node| node.item_ref)
             .collect_vec()
     }
+}
+
+/// A value as bits, most significant first, extended to `width` the way
+/// waveform formats do: with `x`/`z` if that is the top bit, else `0`.
+fn value_bits(value: &VariableValue, width: Option<u32>) -> String {
+    let bits = match value {
+        VariableValue::BigUint(v) => v.to_str_radix(2),
+        VariableValue::String(s) => s.clone(),
+    };
+    let width = width.map_or(0, |w| w as usize);
+    if bits.len() >= width {
+        return bits;
+    }
+    let fill = bits
+        .chars()
+        .next()
+        .filter(|c| matches!(c, 'x' | 'X' | 'z' | 'Z'))
+        .unwrap_or('0');
+    let mut out = String::with_capacity(width);
+    out.extend(std::iter::repeat_n(fill, width - bits.len()));
+    out.push_str(&bits);
+    out
 }

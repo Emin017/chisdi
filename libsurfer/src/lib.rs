@@ -285,6 +285,7 @@ pub struct WcpClientCapabilities {
     pub show_connections: bool,
     pub scope_selected: bool,
     pub add_variable_group: bool,
+    pub show_driver: bool,
 }
 impl WcpClientCapabilities {
     fn new() -> Self {
@@ -297,6 +298,7 @@ impl WcpClientCapabilities {
             show_connections: false,
             scope_selected: false,
             add_variable_group: false,
+            show_driver: false,
         }
     }
 }
