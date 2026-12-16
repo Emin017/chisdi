@@ -1,0 +1,505 @@
+{
+ "M": {
+  "ports": {},
+  "signals": {
+   "_GEN": {
+    "cone": {
+     "_sel_T": {
+      "expr": {
+       "kind": "binary",
+       "left": {
+        "kind": "name",
+        "name": "s",
+        "signed": false,
+        "width": 1
+       },
+       "op": "BinaryAnd",
+       "right": {
+        "kind": "name",
+        "name": "t",
+        "signed": false,
+        "width": 1
+       },
+       "signed": false,
+       "width": 1
+      },
+      "location": {
+       "range": {
+        "end": {
+         "character": 19,
+         "line": 14
+        },
+        "start": {
+         "character": 13,
+         "line": 14
+        }
+       },
+       "uri": "test:///M.sv"
+      }
+     }
+    },
+    "drivers": [
+     {
+      "guards": [],
+      "lhs": [
+       "_GEN"
+      ],
+      "location": {
+       "range": {
+        "end": {
+         "character": 17,
+         "line": 15
+        },
+        "start": {
+         "character": 13,
+         "line": 15
+        }
+       },
+       "uri": "test:///M.sv"
+      },
+      "procedural": false,
+      "rhsExpr": {
+       "cond": {
+        "kind": "name",
+        "name": "_sel_T",
+        "signed": false,
+        "width": 1
+       },
+       "ifFalse": {
+        "kind": "name",
+        "name": "b",
+        "signed": false,
+        "width": 4
+       },
+       "ifTrue": {
+        "kind": "name",
+        "name": "a",
+        "signed": false,
+        "width": 4
+       },
+       "kind": "ternary",
+       "signed": false,
+       "width": 4
+      }
+     }
+    ],
+    "signal": {
+     "name": "_GEN",
+     "range": [
+      3,
+      0
+     ]
+    }
+   },
+   "_sel_T": {
+    "cone": {},
+    "drivers": [
+     {
+      "guards": [],
+      "lhs": [
+       "_sel_T"
+      ],
+      "location": {
+       "range": {
+        "end": {
+         "character": 19,
+         "line": 14
+        },
+        "start": {
+         "character": 13,
+         "line": 14
+        }
+       },
+       "uri": "test:///M.sv"
+      },
+      "procedural": false,
+      "rhsExpr": {
+       "kind": "binary",
+       "left": {
+        "kind": "name",
+        "name": "s",
+        "signed": false,
+        "width": 1
+       },
+       "op": "BinaryAnd",
+       "right": {
+        "kind": "name",
+        "name": "t",
+        "signed": false,
+        "width": 1
+       },
+       "signed": false,
+       "width": 1
+      }
+     }
+    ],
+    "signal": {
+     "name": "_sel_T"
+    }
+   },
+   "a": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "a",
+     "range": [
+      3,
+      0
+     ]
+    }
+   },
+   "b": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "b",
+     "range": [
+      3,
+      0
+     ]
+    }
+   },
+   "clock": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "clock"
+    }
+   },
+   "en": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "en"
+    }
+   },
+   "m": {
+    "cone": {
+     "_GEN": {
+      "expr": {
+       "cond": {
+        "kind": "name",
+        "name": "_sel_T",
+        "signed": false,
+        "width": 1
+       },
+       "ifFalse": {
+        "kind": "name",
+        "name": "b",
+        "signed": false,
+        "width": 4
+       },
+       "ifTrue": {
+        "kind": "name",
+        "name": "a",
+        "signed": false,
+        "width": 4
+       },
+       "kind": "ternary",
+       "signed": false,
+       "width": 4
+      },
+      "location": {
+       "range": {
+        "end": {
+         "character": 17,
+         "line": 15
+        },
+        "start": {
+         "character": 13,
+         "line": 15
+        }
+       },
+       "uri": "test:///M.sv"
+      }
+     },
+     "_sel_T": {
+      "expr": {
+       "kind": "binary",
+       "left": {
+        "kind": "name",
+        "name": "s",
+        "signed": false,
+        "width": 1
+       },
+       "op": "BinaryAnd",
+       "right": {
+        "kind": "name",
+        "name": "t",
+        "signed": false,
+        "width": 1
+       },
+       "signed": false,
+       "width": 1
+      },
+      "location": {
+       "range": {
+        "end": {
+         "character": 19,
+         "line": 14
+        },
+        "start": {
+         "character": 13,
+         "line": 14
+        }
+       },
+       "uri": "test:///M.sv"
+      }
+     }
+    },
+    "drivers": [
+     {
+      "guards": [],
+      "lhs": [
+       "m"
+      ],
+      "location": {
+       "range": {
+        "end": {
+         "character": 14,
+         "line": 16
+        },
+        "start": {
+         "character": 13,
+         "line": 16
+        }
+       },
+       "uri": "test:///M.sv"
+      },
+      "procedural": false,
+      "rhsExpr": {
+       "cond": {
+        "kind": "name",
+        "name": "en",
+        "signed": false,
+        "width": 1
+       },
+       "ifFalse": {
+        "kind": "convert",
+        "operand": {
+         "kind": "literal",
+         "signed": false,
+         "value": "0111",
+         "width": 4
+        },
+        "signed": false,
+        "width": 4
+       },
+       "ifTrue": {
+        "kind": "name",
+        "name": "_GEN",
+        "signed": false,
+        "width": 4
+       },
+       "kind": "ternary",
+       "signed": false,
+       "width": 4
+      }
+     }
+    ],
+    "signal": {
+     "name": "m",
+     "range": [
+      3,
+      0
+     ]
+    }
+   },
+   "q": {
+    "cone": {},
+    "drivers": [
+     {
+      "guards": [],
+      "lhs": [
+       "q"
+      ],
+      "lhsExpr": {
+       "kind": "name",
+       "name": "q",
+       "signed": false,
+       "width": 4
+      },
+      "location": {
+       "range": {
+        "end": {
+         "character": 14,
+         "line": 23
+        },
+        "start": {
+         "character": 9,
+         "line": 23
+        }
+       },
+       "uri": "test:///M.sv"
+      },
+      "procedural": false,
+      "rhsExpr": {
+       "kind": "name",
+       "name": "r",
+       "signed": false,
+       "width": 4
+      }
+     }
+    ],
+    "signal": {
+     "direction": "output",
+     "name": "q",
+     "range": [
+      3,
+      0
+     ]
+    }
+   },
+   "r": {
+    "cone": {},
+    "drivers": [
+     {
+      "clock": [
+       {
+        "edge": "posedge",
+        "signal": "clock"
+       }
+      ],
+      "guards": [
+       {
+        "expr": {
+         "kind": "name",
+         "name": "reset",
+         "signed": false,
+         "width": 1
+        },
+        "taken": true
+       }
+      ],
+      "lhs": [
+       "r"
+      ],
+      "lhsExpr": {
+       "kind": "name",
+       "name": "r",
+       "signed": false,
+       "width": 4
+      },
+      "location": {
+       "range": {
+        "end": {
+         "character": 15,
+         "line": 19
+        },
+        "start": {
+         "character": 6,
+         "line": 19
+        }
+       },
+       "uri": "test:///M.sv"
+      },
+      "procedural": true,
+      "rhsExpr": {
+       "kind": "convert",
+       "operand": {
+        "kind": "literal",
+        "signed": false,
+        "value": "0000",
+        "width": 4
+       },
+       "signed": false,
+       "width": 4
+      }
+     },
+     {
+      "clock": [
+       {
+        "edge": "posedge",
+        "signal": "clock"
+       }
+      ],
+      "guards": [
+       {
+        "expr": {
+         "kind": "name",
+         "name": "reset",
+         "signed": false,
+         "width": 1
+        },
+        "taken": false
+       },
+       {
+        "expr": {
+         "kind": "name",
+         "name": "en",
+         "signed": false,
+         "width": 1
+        },
+        "taken": true
+       }
+      ],
+      "lhs": [
+       "r"
+      ],
+      "lhsExpr": {
+       "kind": "name",
+       "name": "r",
+       "signed": false,
+       "width": 4
+      },
+      "location": {
+       "range": {
+        "end": {
+         "character": 12,
+         "line": 21
+        },
+        "start": {
+         "character": 6,
+         "line": 21
+        }
+       },
+       "uri": "test:///M.sv"
+      },
+      "procedural": true,
+      "rhsExpr": {
+       "kind": "name",
+       "name": "m",
+       "signed": false,
+       "width": 4
+      }
+     }
+    ],
+    "signal": {
+     "name": "r",
+     "range": [
+      3,
+      0
+     ]
+    }
+   },
+   "reset": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "reset"
+    }
+   },
+   "s": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "s"
+    }
+   },
+   "t": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "t"
+    }
+   }
+  }
+ }
+}

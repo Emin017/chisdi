@@ -7,11 +7,17 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import { pathToFileURL, fileURLToPath } from 'url'
 import { HglddModule } from '../hgldd/types'
+import { ClockEdge, Expr, Guard } from './expr'
 import { Direction, ModuleNets, NetsLoader } from './svConnectivity'
 
-interface Location {
+export interface Location {
   uri: string
   range: { start: { line: number; character: number } }
+}
+
+/** The file and 1-based line of a location. */
+export function locationLine(l: Location): { file: string; line: number } {
+  return { file: l.uri.startsWith('file:') ? fileURLToPath(l.uri) : l.uri, line: l.range.start.line + 1 }
 }
 
 /** Result of `circt/moduleConnectivity` (see VerilogConnectivity.h). */
@@ -26,6 +32,44 @@ export interface LspModuleConnectivity {
     location: Location
     ports: { port: string; direction: Direction; signals: string[]; location?: Location }[]
   }[]
+}
+
+/** A statement driving a signal, from `circt/signalDrivers`. */
+export interface LspDriver {
+  lhs: string[]
+  lhsExpr?: Expr
+  rhsExpr?: Expr
+  /** Enclosing if/case conditions, outermost first. */
+  guards: Guard[]
+  /** Edges of the enclosing procedural block's event control. */
+  clock?: ClockEdge[]
+  procedural: boolean
+  location: Location
+}
+
+/** How to compute a name the waveform probably lacks: its combinational
+ *  definition, or the child output port it is connected to. */
+export type LspConeEntry = { expr: Expr; location: Location } | { instance: string; port: string }
+
+/** Result of `circt/signalDrivers` for a signal (see VerilogConnectivity.h). */
+export interface LspSignalDrivers {
+  signal: { name: string; direction?: Direction; range?: [number, number] }
+  drivers: LspDriver[]
+  /** The child output port the signal is connected to. */
+  childOutput?: { instance: string; module: string; port: string; location?: Location }
+  cone: Record<string, LspConeEntry>
+}
+
+/** Result of `circt/signalDrivers` for a child instance's port. */
+export interface LspPortConnection {
+  connection: { instance: string; module: string; port: string; direction: Direction; expr?: Expr; location?: Location }
+  cone: Record<string, LspConeEntry>
+}
+
+/** What drives one signal of one module, or a child instance's port. */
+export interface DriverQuery {
+  drivers(module: HglddModule, signal: string): Promise<LspSignalDrivers | undefined>
+  instancePort(module: HglddModule, instance: string, port: string): Promise<LspPortConnection | undefined>
 }
 
 /** Converts the server's answer to the shape the hierarchy walk uses. */
@@ -75,7 +119,9 @@ export class VerilogLspClient {
     private readonly proc: ChildProcess,
     private readonly options: VerilogLspOptions,
     /** Whether the server advertised `circt/moduleConnectivity`. */
-    public supportsConnectivity = false
+    public supportsConnectivity = false,
+    /** Whether the server advertised `circt/signalDrivers`. */
+    public supportsSignalDrivers = false
   ) {
     proc.stdout!.on('data', (d: Buffer) => this.onData(d))
     proc.stderr!.on('data', (d: Buffer) => {
@@ -100,9 +146,10 @@ export class VerilogLspClient {
     })
     const client = new VerilogLspClient(proc, options)
     const init = (await client.request('initialize', { processId: process.pid, rootUri: null, capabilities: {} })) as {
-      capabilities?: { experimental?: { moduleConnectivityProvider?: boolean } }
+      capabilities?: { experimental?: { moduleConnectivityProvider?: boolean; signalDriversProvider?: boolean } }
     }
     client.supportsConnectivity = init?.capabilities?.experimental?.moduleConnectivityProvider === true
+    client.supportsSignalDrivers = init?.capabilities?.experimental?.signalDriversProvider === true
     client.notify('initialized', {})
     options.log?.(`circt-verilog-lsp-server started (connectivity ${client.supportsConnectivity ? 'supported' : 'not supported'})`)
     return client
@@ -110,14 +157,60 @@ export class VerilogLspClient {
 
   /** Connectivity of `moduleName`, defined in `svFile`. */
   async moduleConnectivity(svFile: string, moduleName: string): Promise<LspModuleConnectivity | undefined> {
+    const uri = await this.open(svFile)
+    const r = await this.request('circt/moduleConnectivity', { textDocument: { uri }, module: moduleName })
+    return (r ?? undefined) as LspModuleConnectivity | undefined
+  }
+
+  /** What drives `signal` of `moduleName`, defined in `svFile`. */
+  async signalDrivers(svFile: string, moduleName: string, signal: string): Promise<LspSignalDrivers | undefined> {
+    const uri = await this.open(svFile)
+    const r = await this.request('circt/signalDrivers', { textDocument: { uri }, module: moduleName, signal })
+    return (r ?? undefined) as LspSignalDrivers | undefined
+  }
+
+  /** The connection of port `port` of child `instance` in `moduleName`. */
+  async instancePort(svFile: string, moduleName: string, instance: string, port: string): Promise<LspPortConnection | undefined> {
+    const uri = await this.open(svFile)
+    const r = await this.request('circt/signalDrivers', { textDocument: { uri }, module: moduleName, instancePort: { instance, port } })
+    return (r ?? undefined) as LspPortConnection | undefined
+  }
+
+  /** A DriverQuery with cached replies; `svFileOf` locates a module's file. */
+  driverQuery(svFileOf: (module: HglddModule) => string | undefined): DriverQuery {
+    const cache = new Map<string, Promise<unknown>>()
+    const cached = <T>(key: string, f: () => Promise<T | undefined>): Promise<T | undefined> => {
+      let p = cache.get(key) as Promise<T | undefined> | undefined
+      if (!p) {
+        p = f()
+        // A failed request is tried again next time.
+        p.catch(() => cache.delete(key))
+        cache.set(key, p)
+      }
+      return p
+    }
+    return {
+      drivers: (module, signal) => {
+        const file = svFileOf(module)
+        return file ? cached(`${module.moduleName}\0${signal}`, () => this.signalDrivers(file, module.moduleName, signal)) : Promise.resolve(undefined)
+      },
+      instancePort: (module, instance, port) => {
+        const file = svFileOf(module)
+        return file
+          ? cached(`${module.moduleName}\0${instance}\0${port}`, () => this.instancePort(file, module.moduleName, instance, port))
+          : Promise.resolve(undefined)
+      },
+    }
+  }
+
+  private async open(svFile: string): Promise<string> {
     const uri = pathToFileURL(path.resolve(svFile)).href
     if (!this.opened.has(uri)) {
       const text = await fs.readFile(svFile, 'utf8')
       this.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'verilog', version: 1, text } })
       this.opened.add(uri)
     }
-    const r = await this.request('circt/moduleConnectivity', { textDocument: { uri }, module: moduleName })
-    return (r ?? undefined) as LspModuleConnectivity | undefined
+    return uri
   }
 
   /** A loader for HierarchyConnectivity; `svFileOf` locates a module's file. */

@@ -1,0 +1,683 @@
+{
+ "Adder": {
+  "ports": {},
+  "signals": {
+   "_RANDOM": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "name": "_RANDOM"
+    }
+   },
+   "acc": {
+    "cone": {},
+    "drivers": [
+     {
+      "clock": [
+       {
+        "edge": "posedge",
+        "signal": "clock"
+       }
+      ],
+      "guards": [],
+      "lhs": [
+       "acc"
+      ],
+      "lhsExpr": {
+       "kind": "name",
+       "name": "acc",
+       "signed": false,
+       "width": 8
+      },
+      "location": {
+       "range": {
+        "end": {
+         "character": 19,
+         "line": 55
+        },
+        "start": {
+         "character": 4,
+         "line": 55
+        }
+       },
+       "uri": "test:///Adder.sv"
+      },
+      "procedural": true,
+      "rhsExpr": {
+       "kind": "range",
+       "left": {
+        "kind": "literal",
+        "signed": true,
+        "value": "00000000000000000000000000000111",
+        "width": 32
+       },
+       "mode": "Simple",
+       "right": {
+        "kind": "literal",
+        "signed": true,
+        "value": "00000000000000000000000000000000",
+        "width": 32
+       },
+       "signed": false,
+       "value": {
+        "kind": "name",
+        "name": "sum",
+        "signed": false,
+        "width": 9
+       },
+       "valueRange": [
+        8,
+        0
+       ],
+       "width": 8
+      }
+     }
+    ],
+    "signal": {
+     "name": "acc",
+     "range": [
+      7,
+      0
+     ]
+    }
+   },
+   "clock": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "clock"
+    }
+   },
+   "io_a": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "io_a",
+     "range": [
+      7,
+      0
+     ]
+    }
+   },
+   "io_b": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "io_b",
+     "range": [
+      7,
+      0
+     ]
+    }
+   },
+   "out": {
+    "cone": {},
+    "drivers": [
+     {
+      "guards": [],
+      "lhs": [
+       "out"
+      ],
+      "lhsExpr": {
+       "kind": "name",
+       "name": "out",
+       "signed": false,
+       "width": 8
+      },
+      "location": {
+       "range": {
+        "end": {
+         "character": 18,
+         "line": 74
+        },
+        "start": {
+         "character": 9,
+         "line": 74
+        }
+       },
+       "uri": "test:///Adder.sv"
+      },
+      "procedural": false,
+      "rhsExpr": {
+       "kind": "name",
+       "name": "acc",
+       "signed": false,
+       "width": 8
+      }
+     }
+    ],
+    "signal": {
+     "direction": "output",
+     "name": "out",
+     "range": [
+      7,
+      0
+     ]
+    }
+   },
+   "reset": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "reset"
+    }
+   },
+   "sum": {
+    "cone": {},
+    "drivers": [
+     {
+      "guards": [],
+      "lhs": [
+       "sum"
+      ],
+      "location": {
+       "range": {
+        "end": {
+         "character": 16,
+         "line": 53
+        },
+        "start": {
+         "character": 13,
+         "line": 53
+        }
+       },
+       "uri": "test:///Adder.sv"
+      },
+      "procedural": false,
+      "rhsExpr": {
+       "kind": "binary",
+       "left": {
+        "kind": "concat",
+        "operands": [
+         {
+          "kind": "literal",
+          "signed": false,
+          "value": "0",
+          "width": 1
+         },
+         {
+          "kind": "name",
+          "name": "io_a",
+          "signed": false,
+          "width": 8
+         }
+        ],
+        "signed": false,
+        "width": 9
+       },
+       "op": "Add",
+       "right": {
+        "kind": "concat",
+        "operands": [
+         {
+          "kind": "literal",
+          "signed": false,
+          "value": "0",
+          "width": 1
+         },
+         {
+          "kind": "name",
+          "name": "io_b",
+          "signed": false,
+          "width": 8
+         }
+        ],
+        "signed": false,
+        "width": 9
+       },
+       "signed": false,
+       "width": 9
+      }
+     }
+    ],
+    "signal": {
+     "name": "sum",
+     "range": [
+      8,
+      0
+     ]
+    }
+   }
+  }
+ },
+ "Top": {
+  "ports": {
+   "add0.clock": {
+    "cone": {},
+    "connection": {
+     "direction": "input",
+     "expr": {
+      "kind": "name",
+      "name": "clock",
+      "signed": false,
+      "width": 1
+     },
+     "instance": "add0",
+     "location": {
+      "range": {
+       "end": {
+        "character": 17,
+        "line": 16
+       },
+       "start": {
+        "character": 12,
+        "line": 16
+       }
+      },
+      "uri": "test:///Top.sv"
+     },
+     "module": "Adder",
+     "port": "clock"
+    }
+   },
+   "add0.io_a": {
+    "cone": {},
+    "connection": {
+     "direction": "input",
+     "expr": {
+      "kind": "name",
+      "name": "in_0_x_0",
+      "signed": false,
+      "width": 8
+     },
+     "instance": "add0",
+     "location": {
+      "range": {
+       "end": {
+        "character": 20,
+        "line": 18
+       },
+       "start": {
+        "character": 12,
+        "line": 18
+       }
+      },
+      "uri": "test:///Top.sv"
+     },
+     "module": "Adder",
+     "port": "io_a"
+    }
+   },
+   "add0.io_b": {
+    "cone": {},
+    "connection": {
+     "direction": "input",
+     "expr": {
+      "kind": "name",
+      "name": "in_1_y_0",
+      "signed": false,
+      "width": 8
+     },
+     "instance": "add0",
+     "location": {
+      "range": {
+       "end": {
+        "character": 20,
+        "line": 19
+       },
+       "start": {
+        "character": 12,
+        "line": 19
+       }
+      },
+      "uri": "test:///Top.sv"
+     },
+     "module": "Adder",
+     "port": "io_b"
+    }
+   },
+   "add0.out": {
+    "cone": {},
+    "connection": {
+     "direction": "output",
+     "expr": {
+      "kind": "name",
+      "name": "w",
+      "signed": false,
+      "width": 8
+     },
+     "instance": "add0",
+     "location": {
+      "range": {
+       "end": {
+        "character": 13,
+        "line": 20
+       },
+       "start": {
+        "character": 12,
+        "line": 20
+       }
+      },
+      "uri": "test:///Top.sv"
+     },
+     "module": "Adder",
+     "port": "out"
+    }
+   },
+   "add0.reset": {
+    "cone": {},
+    "connection": {
+     "direction": "input",
+     "expr": {
+      "kind": "name",
+      "name": "reset",
+      "signed": false,
+      "width": 1
+     },
+     "instance": "add0",
+     "location": {
+      "range": {
+       "end": {
+        "character": 17,
+        "line": 17
+       },
+       "start": {
+        "character": 12,
+        "line": 17
+       }
+      },
+      "uri": "test:///Top.sv"
+     },
+     "module": "Adder",
+     "port": "reset"
+    }
+   }
+  },
+  "signals": {
+   "clock": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "clock"
+    }
+   },
+   "in_0_x": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "in_0_x",
+     "range": [
+      7,
+      0
+     ]
+    }
+   },
+   "in_0_x_0": {
+    "cone": {},
+    "drivers": [
+     {
+      "guards": [],
+      "lhs": [
+       "in_0_x_0"
+      ],
+      "location": {
+       "range": {
+        "end": {
+         "character": 21,
+         "line": 10
+        },
+        "start": {
+         "character": 13,
+         "line": 10
+        }
+       },
+       "uri": "test:///Top.sv"
+      },
+      "procedural": false,
+      "rhsExpr": {
+       "kind": "name",
+       "name": "in_0_x",
+       "signed": false,
+       "width": 8
+      }
+     }
+    ],
+    "signal": {
+     "name": "in_0_x_0",
+     "range": [
+      7,
+      0
+     ]
+    }
+   },
+   "in_0_y": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "in_0_y",
+     "range": [
+      7,
+      0
+     ]
+    }
+   },
+   "in_0_y_0": {
+    "cone": {},
+    "drivers": [
+     {
+      "guards": [],
+      "lhs": [
+       "in_0_y_0"
+      ],
+      "location": {
+       "range": {
+        "end": {
+         "character": 21,
+         "line": 11
+        },
+        "start": {
+         "character": 13,
+         "line": 11
+        }
+       },
+       "uri": "test:///Top.sv"
+      },
+      "procedural": false,
+      "rhsExpr": {
+       "kind": "name",
+       "name": "in_0_y",
+       "signed": false,
+       "width": 8
+      }
+     }
+    ],
+    "signal": {
+     "name": "in_0_y_0",
+     "range": [
+      7,
+      0
+     ]
+    }
+   },
+   "in_1_x": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "in_1_x",
+     "range": [
+      7,
+      0
+     ]
+    }
+   },
+   "in_1_x_0": {
+    "cone": {},
+    "drivers": [
+     {
+      "guards": [],
+      "lhs": [
+       "in_1_x_0"
+      ],
+      "location": {
+       "range": {
+        "end": {
+         "character": 21,
+         "line": 12
+        },
+        "start": {
+         "character": 13,
+         "line": 12
+        }
+       },
+       "uri": "test:///Top.sv"
+      },
+      "procedural": false,
+      "rhsExpr": {
+       "kind": "name",
+       "name": "in_1_x",
+       "signed": false,
+       "width": 8
+      }
+     }
+    ],
+    "signal": {
+     "name": "in_1_x_0",
+     "range": [
+      7,
+      0
+     ]
+    }
+   },
+   "in_1_y": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "in_1_y",
+     "range": [
+      7,
+      0
+     ]
+    }
+   },
+   "in_1_y_0": {
+    "cone": {},
+    "drivers": [
+     {
+      "guards": [],
+      "lhs": [
+       "in_1_y_0"
+      ],
+      "location": {
+       "range": {
+        "end": {
+         "character": 21,
+         "line": 13
+        },
+        "start": {
+         "character": 13,
+         "line": 13
+        }
+       },
+       "uri": "test:///Top.sv"
+      },
+      "procedural": false,
+      "rhsExpr": {
+       "kind": "name",
+       "name": "in_1_y",
+       "signed": false,
+       "width": 8
+      }
+     }
+    ],
+    "signal": {
+     "name": "in_1_y_0",
+     "range": [
+      7,
+      0
+     ]
+    }
+   },
+   "out": {
+    "cone": {},
+    "drivers": [
+     {
+      "guards": [],
+      "lhs": [
+       "out"
+      ],
+      "lhsExpr": {
+       "kind": "name",
+       "name": "out",
+       "signed": false,
+       "width": 8
+      },
+      "location": {
+       "range": {
+        "end": {
+         "character": 16,
+         "line": 22
+        },
+        "start": {
+         "character": 9,
+         "line": 22
+        }
+       },
+       "uri": "test:///Top.sv"
+      },
+      "procedural": false,
+      "rhsExpr": {
+       "kind": "name",
+       "name": "w",
+       "signed": false,
+       "width": 8
+      }
+     }
+    ],
+    "signal": {
+     "direction": "output",
+     "name": "out",
+     "range": [
+      7,
+      0
+     ]
+    }
+   },
+   "reset": {
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "direction": "input",
+     "name": "reset"
+    }
+   },
+   "w": {
+    "childOutput": {
+     "instance": "add0",
+     "location": {
+      "range": {
+       "end": {
+        "character": 13,
+        "line": 20
+       },
+       "start": {
+        "character": 12,
+        "line": 20
+       }
+      },
+      "uri": "test:///Top.sv"
+     },
+     "module": "Adder",
+     "port": "out"
+    },
+    "cone": {},
+    "drivers": [],
+    "signal": {
+     "name": "w",
+     "range": [
+      7,
+      0
+     ]
+    }
+   }
+  }
+ }
+}

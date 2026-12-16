@@ -326,12 +326,7 @@ export class HierarchyConnectivity implements ConnectivityProvider {
   }
 
   private moduleAt(root: HglddModule, path: string[]): HglddModule | undefined {
-    let m: HglddModule | undefined = root
-    for (const name of path) {
-      const child: FlatInstance | undefined = m && this.index.children(m).find((c) => c.hdlPath.length === 1 && c.hdlPath[0] === name)
-      m = child?.instance.moduleName ? this.index.modules.get(child.instance.moduleName) : undefined
-    }
-    return m
+    return moduleAtPath(this.index, root, path)
   }
 
   private nets(module: HglddModule): Promise<ModuleNets | undefined> {
@@ -342,6 +337,16 @@ export class HierarchyConnectivity implements ConnectivityProvider {
     }
     return p
   }
+}
+
+/** The module instantiated at Verilog instance path `path` below `root`. */
+export function moduleAtPath(index: HglddIndex, root: HglddModule, path: string[]): HglddModule | undefined {
+  let m: HglddModule | undefined = root
+  for (const name of path) {
+    const child: FlatInstance | undefined = m && index.children(m).find((c) => c.hdlPath.length === 1 && c.hdlPath[0] === name)
+    m = child?.instance.moduleName ? index.modules.get(child.instance.moduleName) : undefined
+  }
+  return m
 }
 
 /** Connectivity read from firtool's emitted Verilog (the stopgap). */
