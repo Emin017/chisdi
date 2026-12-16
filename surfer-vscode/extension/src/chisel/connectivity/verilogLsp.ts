@@ -7,7 +7,6 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import { pathToFileURL, fileURLToPath } from 'url'
 import { HglddModule } from '../hgldd/types'
-import { ClockEdge, Expr, Guard } from './expr'
 import { Direction, ModuleNets, NetsLoader } from './svConnectivity'
 
 export interface Location {
@@ -34,42 +33,72 @@ export interface LspModuleConnectivity {
   }[]
 }
 
+/** An edge of a procedural block's event control. */
+export interface ClockEdge {
+  signal: string
+  edge: 'posedge' | 'negedge' | 'edge'
+}
+
 /** A statement driving a signal, from `circt/signalDrivers`. */
 export interface LspDriver {
   lhs: string[]
-  lhsExpr?: Expr
-  rhsExpr?: Expr
-  /** Enclosing if/case conditions, outermost first. */
-  guards: Guard[]
-  /** Edges of the enclosing procedural block's event control. */
-  clock?: ClockEdge[]
   procedural: boolean
   location: Location
+  /** Edges of the enclosing procedural block's event control. */
+  clock?: ClockEdge[]
 }
 
-/** How to compute a name the waveform probably lacks: its combinational
- *  definition, or the child output port it is connected to. */
-export type LspConeEntry = { expr: Expr; location: Location } | { instance: string; port: string }
+/** A name and its value, as the server evaluated it. */
+export interface LspValue {
+  name: string
+  value: string
+}
+
+/** Which driver and operand are active with the values given. */
+export interface LspEvaluation {
+  /** Per driver: whether its conditions hold; null if unknown. */
+  holds?: (boolean | null)[]
+  /** The active driver, if the values decide one. */
+  active?: number
+  /** The operand of its right-hand side the `?:` conditions select. */
+  selected?: { names: string[]; name?: string }
+  /** Values of the conditions that decided (or, without an active driver,
+   *  of all the conditions). */
+  decisions: LspValue[]
+  /** Values of a `?:` condition that is unknown. */
+  undecided?: LspValue[]
+}
+
+/** Signal values to evaluate with: bits, most significant first. */
+export type Values = Record<string, string>
+
+interface LspNeeds {
+  /** Names whose values decide the drivers. */
+  needs: string[]
+  /** Names among `needs` driven by a child's output port. */
+  childPorts: Record<string, { instance: string; port: string }>
+  /** Present when values were given. */
+  evaluation?: LspEvaluation
+}
 
 /** Result of `circt/signalDrivers` for a signal (see VerilogConnectivity.h). */
-export interface LspSignalDrivers {
-  signal: { name: string; direction?: Direction; range?: [number, number] }
+export interface LspSignalDrivers extends LspNeeds {
+  signal: { name: string; direction?: Direction }
   drivers: LspDriver[]
   /** The child output port the signal is connected to. */
   childOutput?: { instance: string; module: string; port: string; location?: Location }
-  cone: Record<string, LspConeEntry>
 }
 
 /** Result of `circt/signalDrivers` for a child instance's port. */
-export interface LspPortConnection {
-  connection: { instance: string; module: string; port: string; direction: Direction; expr?: Expr; location?: Location }
-  cone: Record<string, LspConeEntry>
+export interface LspPortConnection extends LspNeeds {
+  connection: { instance: string; module: string; port: string; direction: Direction; location?: Location; signal?: string }
 }
 
-/** What drives one signal of one module, or a child instance's port. */
+/** What drives one signal of one module, or a child instance's port; with
+ *  `values`, which driver is active. */
 export interface DriverQuery {
-  drivers(module: HglddModule, signal: string): Promise<LspSignalDrivers | undefined>
-  instancePort(module: HglddModule, instance: string, port: string): Promise<LspPortConnection | undefined>
+  drivers(module: HglddModule, signal: string, values?: Values): Promise<LspSignalDrivers | undefined>
+  instancePort(module: HglddModule, instance: string, port: string, values?: Values): Promise<LspPortConnection | undefined>
 }
 
 /** Converts the server's answer to the shape the hierarchy walk uses. */
@@ -162,21 +191,23 @@ export class VerilogLspClient {
     return (r ?? undefined) as LspModuleConnectivity | undefined
   }
 
-  /** What drives `signal` of `moduleName`, defined in `svFile`. */
-  async signalDrivers(svFile: string, moduleName: string, signal: string): Promise<LspSignalDrivers | undefined> {
+  /** What drives `signal` of `moduleName`, defined in `svFile`; with
+   *  `values`, which driver is active. */
+  async signalDrivers(svFile: string, moduleName: string, signal: string, values?: Values): Promise<LspSignalDrivers | undefined> {
     const uri = await this.open(svFile)
-    const r = await this.request('circt/signalDrivers', { textDocument: { uri }, module: moduleName, signal })
+    const r = await this.request('circt/signalDrivers', { textDocument: { uri }, module: moduleName, signal, values })
     return (r ?? undefined) as LspSignalDrivers | undefined
   }
 
   /** The connection of port `port` of child `instance` in `moduleName`. */
-  async instancePort(svFile: string, moduleName: string, instance: string, port: string): Promise<LspPortConnection | undefined> {
+  async instancePort(svFile: string, moduleName: string, instance: string, port: string, values?: Values): Promise<LspPortConnection | undefined> {
     const uri = await this.open(svFile)
-    const r = await this.request('circt/signalDrivers', { textDocument: { uri }, module: moduleName, instancePort: { instance, port } })
+    const r = await this.request('circt/signalDrivers', { textDocument: { uri }, module: moduleName, instancePort: { instance, port }, values })
     return (r ?? undefined) as LspPortConnection | undefined
   }
 
-  /** A DriverQuery with cached replies; `svFileOf` locates a module's file. */
+  /** A DriverQuery; replies without values are cached. `svFileOf` locates a
+   *  module's file. */
   driverQuery(svFileOf: (module: HglddModule) => string | undefined): DriverQuery {
     const cache = new Map<string, Promise<unknown>>()
     const cached = <T>(key: string, f: () => Promise<T | undefined>): Promise<T | undefined> => {
@@ -190,15 +221,23 @@ export class VerilogLspClient {
       return p
     }
     return {
-      drivers: (module, signal) => {
+      drivers: (module, signal, values) => {
         const file = svFileOf(module)
-        return file ? cached(`${module.moduleName}\0${signal}`, () => this.signalDrivers(file, module.moduleName, signal)) : Promise.resolve(undefined)
+        if (!file) {
+          return Promise.resolve(undefined)
+        }
+        return values
+          ? this.signalDrivers(file, module.moduleName, signal, values)
+          : cached(`${module.moduleName}\0${signal}`, () => this.signalDrivers(file, module.moduleName, signal))
       },
-      instancePort: (module, instance, port) => {
+      instancePort: (module, instance, port, values) => {
         const file = svFileOf(module)
-        return file
-          ? cached(`${module.moduleName}\0${instance}\0${port}`, () => this.instancePort(file, module.moduleName, instance, port))
-          : Promise.resolve(undefined)
+        if (!file) {
+          return Promise.resolve(undefined)
+        }
+        return values
+          ? this.instancePort(file, module.moduleName, instance, port, values)
+          : cached(`${module.moduleName}\0${instance}\0${port}`, () => this.instancePort(file, module.moduleName, instance, port))
       },
     }
   }

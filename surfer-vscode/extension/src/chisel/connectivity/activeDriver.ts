@@ -1,36 +1,24 @@
 // "Show driver": which statement drives a signal at a given time.
 //
-// The structure comes from circt-verilog-lsp-server's `circt/signalDrivers`
-// (a `DriverQuery`): the statements driving one signal with their conditions,
-// `?:` trees and clocks, and the definitions of the untraced temporaries they
-// read. The values come from the waveform. Combinational logic is decided with
-// the values at the cursor. A register's value at the cursor was assigned at
-// the last active clock edge, so its conditions are decided with the values
-// just before that edge.
+// circt-verilog-lsp-server's `circt/signalDrivers` (a `DriverQuery`) says
+// which statements drive a signal and which names' values decide between
+// them; given those values it evaluates the conditions with slang and says
+// which driver and which `?:` operand are active. The values come from the
+// waveform.
 //
-// Temporaries (`_`-prefixed, usually not traced) are looked through: their
-// values are computed from their definitions, and when the selected operand
-// is one, the trace continues to its driver. Port connections are followed
-// across instances. The trace stops at the first statement whose selected
-// operand is anything else.
+// What depends on waveform time stays here. Combinational logic is decided
+// with the values at the cursor. A register's value at the cursor was
+// assigned at the last active clock edge, so its conditions are decided with
+// the values just before that edge.
+//
+// Temporaries (`_`-prefixed, usually not traced) are looked through: when the
+// selected operand is one, the trace continues to its driver. Port
+// connections are followed across instances. The trace stops at the first
+// statement whose selected operand is anything else.
 import { HglddIndex } from '../hgldd/index'
 import { HglddModule } from '../hgldd/types'
-import {
-  Bits,
-  ClockEdge,
-  Env,
-  Expr,
-  Truth,
-  bitsFromString,
-  evaluate,
-  formatBits,
-  guardHolds,
-  namesIn,
-  selectedArm,
-  truth,
-} from './expr'
 import { SignalRef, moduleAtPath } from './svConnectivity'
-import { DriverQuery, LspConeEntry, LspDriver, Location, locationLine } from './verilogLsp'
+import { ClockEdge, DriverQuery, Location, LspValue, Values, locationLine } from './verilogLsp'
 
 /** A signal's value at a time, and when it last changed. */
 export interface WaveValue {
@@ -76,11 +64,10 @@ export type DriverResult =
 
 /** Steps through temporaries and ports before giving up. */
 const MAX_STEPS = 16
-/** Depth of definitions followed to compute an untraced temporary. */
-const MAX_COMPUTE = 16
 
 export class ActiveDriver {
-  private readonly values = new Map<string, InstanceValues>()
+  /** Waveform values fetched so far, per instance and time. */
+  private readonly fetched = new Map<string, Map<string, string | undefined>>()
 
   constructor(
     private readonly index: HglddIndex,
@@ -120,23 +107,25 @@ export class ActiveDriver {
         if (reply.signal.direction === 'input' && at.instancePath.length > 0) {
           const parentPath = at.instancePath.slice(0, -1)
           const parent = moduleAtPath(this.index, root, parentPath)
-          const port =
-            parent &&
-            (await this.query.instancePort(
-              parent,
-              at.instancePath[at.instancePath.length - 1],
-              at.signal
-            ))
-          if (!port) {
+          const instance = at.instancePath[at.instancePath.length - 1]
+          const port = parent && (await this.query.instancePort(parent, instance, at.signal))
+          if (!parent || !port) {
             return { kind: 'none', steps, reason: `found no connection of port ${name(at)}` }
           }
-          const expr = port.connection.expr
-          if (port.connection.location) {
-            steps.push(portStep(at, port.connection.location, time, expr ? [...namesIn(expr)] : []))
+          const plain = port.connection.signal
+          let reads = plain ? [plain] : port.needs
+          if (!plain) {
+            // An expression: which of its operands the values select.
+            const values = await this.values(parentPath, port.needs, port.childPorts, time)
+            reads =
+              (await this.query.instancePort(parent, instance, at.signal, values))?.evaluation
+                ?.selected?.names ?? reads
           }
-          const leaf = expr && stripConversions(expr)
-          if (leaf?.kind === 'name') {
-            at = { instancePath: parentPath, signal: leaf.name }
+          if (port.connection.location) {
+            steps.push(portStep(at, port.connection.location, time, reads))
+          }
+          if (plain) {
+            at = { instancePath: parentPath, signal: plain }
             continue
           }
           return { kind: 'active', steps }
@@ -168,28 +157,27 @@ export class ActiveDriver {
         }
         sample = edge.time > 0n ? edge.time - 1n : 0n
       }
-      const values = this.valuesAt(at.instancePath, sample)
-      values.addCone(reply.cone)
-      const guardNames = new Set<string>()
-      stmts.forEach((s) =>
-        s.guards.forEach((g) =>
-          ('expr' in g ? [g.expr] : [g.case, ...g.items]).forEach((e) => namesIn(e, guardNames))
-        )
-      )
-      await values.load(guardNames)
-
-      // In a procedural block the last assignment that runs wins.
-      const holds = stmts.map((s) => all(s.guards.map((g) => guardHolds(g, values.env))))
-      const winner = holds.lastIndexOf(1)
-      if (holds.some((h, i) => h === 'x' && i > winner)) {
+      const values = await this.values(at.instancePath, reply.needs, reply.childPorts, sample)
+      const ev = (await this.query.drivers(module, at.signal, values))?.evaluation
+      if (!ev) {
         return {
           kind: 'ambiguous',
           steps,
-          reason: `unknown condition at ${sample}: ${describe(guardNames, values.env).join(', ') || 'no values'}`,
-          candidates: candidates.filter((_, i) => holds[i] !== 0),
+          reason: `circt-verilog-lsp-server did not evaluate the drivers of ${name(at)}`,
+          candidates,
         }
       }
-      if (winner < 0) {
+
+      if (ev.active === undefined) {
+        const holds = ev.holds ?? []
+        if (holds.some((h) => h === null)) {
+          return {
+            kind: 'ambiguous',
+            steps,
+            reason: `unknown condition at ${sample}: ${describe(ev.decisions).join(', ') || 'no values'}`,
+            candidates: candidates.filter((_, i) => holds[i] !== false),
+          }
+        }
         if (clock && !retimed) {
           // Not assigned at the last edge: the register kept its value. Look
           // at the edge where that value was assigned.
@@ -211,45 +199,78 @@ export class ActiveDriver {
         }
       }
 
-      const s: LspDriver = stmts[winner]
-      if (!s.rhsExpr) {
-        return {
-          kind: 'ambiguous',
-          steps,
-          reason: `the driver of ${name(at)} has no right-hand side`,
-          candidates,
-        }
-      }
-      await values.load(namesIn(s.rhsExpr))
-      const arm = selectedArm(s.rhsExpr, values.env)
-      const decided = new Set<string>()
-      s.guards.forEach((g) => namesIn('expr' in g ? g.expr : g.case, decided))
-      arm.conditions.forEach((c) => namesIn(c.cond, decided))
+      const s = stmts[ev.active]
       steps.push({
         at,
         ...locationLine(s.location),
         kind: s.procedural ? 'procedural' : 'assign',
         time: sample,
         edge,
-        decisions: describe(decided, values.env),
-        reads: [...namesIn(arm.leaf)],
+        decisions: describe(ev.decisions),
+        reads: ev.selected?.names ?? [],
       })
-      if (arm.undecided) {
+      if (ev.undecided) {
         return {
           kind: 'active',
           steps,
-          note: `the condition reading ${describe(namesIn(arm.undecided), values.env).join(', ')} is unknown`,
+          note: `the condition reading ${describe(ev.undecided).join(', ')} is unknown`,
         }
       }
-      const leaf = stripConversions(arm.leaf)
-      if (leaf.kind === 'name' && leaf.name.startsWith('_')) {
-        at = { instancePath: at.instancePath, signal: leaf.name }
+      const next = ev.selected?.name
+      if (next?.startsWith('_')) {
+        at = { instancePath: at.instancePath, signal: next }
         time = sample
         continue
       }
       return { kind: 'active', steps }
     }
     return { kind: 'active', steps, note: `stopped after ${MAX_STEPS} steps` }
+  }
+
+  /** Waveform values of `names` in one instance at one time, with a child
+   *  output port's value standing in for a name the waveform lacks. Fetched
+   *  in a single query; values fetched before are reused. */
+  private async values(
+    instancePath: string[],
+    names: string[],
+    childPorts: Record<string, { instance: string; port: string }>,
+    time: bigint
+  ): Promise<Values> {
+    const key = `${instancePath.join('.')}@${time}`
+    let known = this.fetched.get(key)
+    if (!known) {
+      known = new Map()
+      this.fetched.set(key, known)
+    }
+    const missing = names.filter((n) => !known!.has(n))
+    if (missing.length > 0) {
+      const children = missing.filter((n) => childPorts[n])
+      const got = await this.source(
+        [
+          ...missing.map((signal) => ({ instancePath, signal })),
+          ...children.map((n) => ({
+            instancePath: [...instancePath, childPorts[n].instance],
+            signal: childPorts[n].port,
+          })),
+        ],
+        time
+      )
+      missing.forEach((n, i) => known!.set(n, got[i]?.bits))
+      children.forEach((n, i) => {
+        const v = got[missing.length + i]
+        if (known!.get(n) === undefined && v) {
+          known!.set(n, v.bits)
+        }
+      })
+    }
+    const values: Values = {}
+    for (const n of names) {
+      const bits = known.get(n)
+      if (bits !== undefined) {
+        values[n] = bits
+      }
+    }
+    return values
   }
 
   /** The latest edge of `clock` at or before `time`. */
@@ -266,15 +287,14 @@ export class ActiveDriver {
         continue
       }
       let edgeTime: bigint | undefined
-      const level = truth(bitsFromString(now.bits))
-      const wanted: Truth | undefined =
-        c.edge === 'posedge' ? 1 : c.edge === 'negedge' ? 0 : undefined
+      const level = levelOf(now.bits)
+      const wanted = c.edge === 'posedge' ? 1 : c.edge === 'negedge' ? 0 : undefined
       if (wanted === undefined || level === wanted) {
         edgeTime = now.since
-      } else if (level !== 'x' && now.since > 0n) {
+      } else if (level !== undefined && now.since > 0n) {
         // The level changed away at `since`; the wanted edge came before.
         const [before] = await this.source([at], now.since - 1n)
-        if (before && before.since !== undefined && truth(bitsFromString(before.bits)) === wanted) {
+        if (before && before.since !== undefined && levelOf(before.bits) === wanted) {
           edgeTime = before.since
         }
       }
@@ -284,129 +304,24 @@ export class ActiveDriver {
     }
     return best
   }
-
-  private valuesAt(instancePath: string[], time: bigint): InstanceValues {
-    const key = `${instancePath.join('.')}@${time}`
-    let v = this.values.get(key)
-    if (!v) {
-      v = new InstanceValues(this.source, instancePath, time)
-      this.values.set(key, v)
-    }
-    return v
-  }
 }
 
-/** Values of one instance's signals at one time: from the waveform, or
- *  computed from the cone definitions for the signals it lacks. */
-class InstanceValues {
-  private readonly vals = new Map<string, Bits | undefined>()
-  private readonly cone = new Map<string, LspConeEntry>()
-  readonly env: Env = (n) => this.vals.get(n)
-
-  constructor(
-    private readonly source: ValueSource,
-    private readonly instancePath: string[],
-    private readonly time: bigint
-  ) {}
-
-  addCone(cone: Record<string, LspConeEntry>): void {
-    for (const [n, entry] of Object.entries(cone)) {
-      if (!this.cone.has(n)) {
-        this.cone.set(n, entry)
-      }
-    }
-  }
-
-  /** Loads `names` with a single waveform query: the names, the names their
-   *  cone definitions read, and the child ports they are connected to. */
-  async load(names: Iterable<string>): Promise<void> {
-    const wanted: string[] = []
-    const seen = new Set<string>()
-    const visit = (n: string, depth: number) => {
-      if (seen.has(n) || this.vals.has(n) || depth > MAX_COMPUTE) {
-        return
-      }
-      seen.add(n)
-      wanted.push(n)
-      const entry = this.cone.get(n)
-      if (entry && 'expr' in entry) {
-        namesIn(entry.expr).forEach((m) => visit(m, depth + 1))
-      }
-    }
-    for (const n of names) {
-      visit(n, 0)
-    }
-    if (wanted.length === 0) {
-      return
-    }
-    const children = wanted.flatMap((n) => {
-      const entry = this.cone.get(n)
-      return entry && 'instance' in entry
-        ? [{ n, ref: { instancePath: [...this.instancePath, entry.instance], signal: entry.port } }]
-        : []
-    })
-    const got = await this.source(
-      [
-        ...wanted.map((signal) => ({ instancePath: this.instancePath, signal })),
-        ...children.map((c) => c.ref),
-      ],
-      this.time
-    )
-    const known = new Map<string, Bits>()
-    wanted.forEach((n, i) => {
-      const v = got[i]
-      if (v) {
-        known.set(n, bitsFromString(v.bits))
-      }
-    })
-    children.forEach((c, i) => {
-      const v = got[wanted.length + i]
-      if (v && !known.has(c.n)) {
-        known.set(c.n, bitsFromString(v.bits))
-      }
-    })
-    // The waveform first, then the definitions, in dependency order.
-    const resolve = (n: string, depth: number) => {
-      if (this.vals.has(n)) {
-        return
-      }
-      // Set first, so that a combinational loop reads x instead of recursing.
-      this.vals.set(n, undefined)
-      let v = known.get(n)
-      const entry = this.cone.get(n)
-      if (!v && entry && 'expr' in entry && depth < MAX_COMPUTE) {
-        namesIn(entry.expr).forEach((m) => resolve(m, depth + 1))
-        v = evaluate(entry.expr, this.env)
-      }
-      this.vals.set(n, v)
-    }
-    wanted.forEach((n) => resolve(n, 0))
-  }
+/** The level of a one-bit value; undefined for x and z. */
+function levelOf(bits: string): 0 | 1 | undefined {
+  const b = bits[bits.length - 1]
+  return b === '1' || b === 'h' || b === 'H'
+    ? 1
+    : b === '0' || b === 'l' || b === 'L'
+      ? 0
+      : undefined
 }
 
 function portStep(at: SignalRef, location: Location, time: bigint, reads: string[]): DriverStep {
   return { at, ...locationLine(location), kind: 'port', time, decisions: [], reads }
 }
 
-function all(ts: Truth[]): Truth {
-  return ts.includes(0) ? 0 : ts.includes('x') ? 'x' : 1
-}
-
-function stripConversions(e: Expr): Expr {
-  while (
-    e.kind === 'convert' ||
-    (e.kind === 'call' && (e.name === '$signed' || e.name === '$unsigned') && e.args.length === 1)
-  ) {
-    e = e.kind === 'convert' ? e.operand : e.args[0]
-  }
-  return e
-}
-
-function describe(names: Iterable<string>, env: Env): string[] {
-  return [...names].map((n) => {
-    const v = env(n)
-    return `${n} = ${v ? formatBits(v) : '?'}`
-  })
+function describe(values: LspValue[]): string[] {
+  return values.map((v) => `${v.name} = ${v.value}`)
 }
 
 function name(at: SignalRef): string {
