@@ -11,12 +11,16 @@
 //
 // The suite runs on the fangshan fixtures, which are not part of the
 // repository: set CHISDI_FANGSHAN_FIXTURES to a directory holding
-// `fangshan/`, `fangshan-src/` and `fangshan-fir.fir`.
+// `fangshan/`, `fangshan-src/` and `fangshan-fir.fir`, as built by
+// `nix build github:Emin017/fangshan#fangshan.debug.fixtures` (the commit CI
+// uses is FANGSHAN_REV in .github/workflows/vscode-extension.yml).
 //
 // VSCODE_EXECUTABLE must be the Electron binary, not the `code` CLI launcher:
 // the launcher starts VS Code detached and exits 0 at once, so the suite
 // silently never runs while the runner still reports success.  On NixOS that
-// binary is `<vscode>/lib/vscode/code`.
+// binary is `<vscode>/lib/vscode/code`.  Without VSCODE_EXECUTABLE, VS Code
+// VSCODE_VERSION (default: stable) is downloaded into .vscode-test/, as in CI;
+// the downloaded build does not run on NixOS.
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -24,10 +28,6 @@ const { runTests } = require('@vscode/test-electron')
 
 const ext = path.resolve(__dirname, '../..')
 const exe = process.env.VSCODE_EXECUTABLE
-if (!exe) {
-  console.error('Set VSCODE_EXECUTABLE to the VS Code (Electron) executable.')
-  process.exit(2)
-}
 const fixtures = process.env.CHISDI_FANGSHAN_FIXTURES && path.resolve(process.env.CHISDI_FANGSHAN_FIXTURES)
 if (!fixtures || !fs.existsSync(path.join(fixtures, 'fangshan'))) {
   console.error('Set CHISDI_FANGSHAN_FIXTURES to the directory holding the fangshan fixtures.')
@@ -49,16 +49,18 @@ if (lsp) {
   const commandFile = path.join(tmp, 'filelist.f')
   const svs = fs.readdirSync(rtl).filter((f) => f.endsWith('.sv'))
   fs.writeFileSync(commandFile, svs.map((f) => path.join(rtl, f)).join('\n') + '\n')
-  // The debug info names the Verilog by its build output path; use the copies
-  // next to the fixtures instead, so the result does not depend on that path
-  // existing on this machine.
-  const ddFile = fs.readdirSync(rtl).find((f) => f.endsWith('.dd') && f !== 'global.dd')
-  const hdlFile = JSON.parse(fs.readFileSync(path.join(rtl, ddFile), 'utf8')).HGLDD.file_info[1]
   Object.assign(lspSettings, {
     'surfer.chisel.verilogLspPath': lsp,
     'surfer.chisel.verilogCommandFile': commandFile,
-    'surfer.chisel.pathMappings': { [path.dirname(hdlFile)]: rtl },
   })
+  // Older fixtures name the Verilog by its absolute build output path; use the
+  // copies next to them instead, so the result does not depend on that path
+  // existing on this machine.  fangshan.debug.fixtures names it relatively.
+  const ddFile = fs.readdirSync(rtl).find((f) => f.endsWith('.dd') && f !== 'global.dd')
+  const hdlFile = JSON.parse(fs.readFileSync(path.join(rtl, ddFile), 'utf8')).HGLDD.file_info[1]
+  if (path.isAbsolute(hdlFile)) {
+    lspSettings['surfer.chisel.pathMappings'] = { [path.dirname(hdlFile)]: rtl }
+  }
 }
 fs.writeFileSync(
   path.join(workspace, '.vscode', 'settings.json'),
@@ -76,7 +78,7 @@ fs.writeFileSync(
 )
 
 runTests({
-  vscodeExecutablePath: exe,
+  ...(exe ? { vscodeExecutablePath: exe } : { version: process.env.VSCODE_VERSION || 'stable' }),
   extensionDevelopmentPath: ext,
   extensionTestsPath: path.join(__dirname, 'suite.js'),
   extensionTestsEnv: {

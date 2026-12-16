@@ -1,0 +1,205 @@
+name: VS Code extension
+
+# Type check, lint, unit and end-to-end tests of surfer-vscode/extension.
+#
+# The tests run on the fangshan design, built here with debug info by
+# fangshan's own nix recipe (fangshan.debug.fixtures) at FANGSHAN_REV, and
+# with circt-verilog-lsp-server from the `verilog-lsp-server` release of the
+# CIRCT fork, which that fork's CI publishes from the branch below.
+
+on:
+  push:
+    branches:
+      - chisel-codebug
+      - main
+    paths:
+      - surfer-vscode/**
+      - surfer/**
+      - libsurfer/**
+      - surfer-wcp/**
+      - surfer-translation-types/**
+      - Cargo.toml
+      - Cargo.lock
+      - .cargo/**
+      - .github/workflows/vscode-extension.yml
+  pull_request:
+    paths:
+      - surfer-vscode/**
+      - surfer/**
+      - libsurfer/**
+      - surfer-wcp/**
+      - surfer-translation-types/**
+      - Cargo.toml
+      - Cargo.lock
+      - .cargo/**
+      - .github/workflows/vscode-extension.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned: fangshan's flake lock moves weekly, and a newer firtool moves the
+  # Verilog lines the end-to-end test checks.
+  FANGSHAN_REV: 942debd77e27b1547e5cb8f203c521f27b5f6b45
+  CIRCT_REPO: Emin017/circt
+  CIRCT_LSP_RELEASE: verilog-lsp-server
+  CIRCT_LSP_ASSET: circt-verilog-lsp-server-linux-x64.tar.gz
+  TRUNK_VERSION: v0.21.14
+  VSCODE_VERSION: 1.148.0
+
+jobs:
+  fixtures:
+    name: fangshan fixtures
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Restore
+        id: cache
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: fixtures
+          key: fangshan-fixtures-${{ env.FANGSHAN_REV }}
+
+      - name: Install Nix
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          nix build -L "github:Emin017/fangshan/${FANGSHAN_REV}#fangshan.debug.fixtures" -o result
+          cp -rL result fixtures
+          chmod -R u+w fixtures
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: fangshan-fixtures
+          path: fixtures
+
+  wasm:
+    name: Surfer web build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Use sccache for rustc
+        run: |
+          {
+            echo "SCCACHE_GHA_ENABLED=true"
+            echo "RUSTC_WRAPPER=sccache"
+            echo "CARGO_INCREMENTAL=0"
+          } >> "$GITHUB_ENV"
+
+      - name: Install trunk
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Build
+        working-directory: surfer
+        run: |
+          trunk build --release --features vscode
+          sccache --show-stats
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: surfer-web
+          path: |
+            surfer/dist/manifest.json
+            surfer/dist/index.html
+            surfer/dist/surfer.js
+            surfer/dist/surfer_bg.wasm
+            surfer/dist/sw.js
+            surfer/dist/integration.js
+
+  extension:
+    name: Lint and test
+    needs: [fixtures, wasm]
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: surfer-vscode/extension
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: surfer-vscode/extension/package-lock.json
+
+      - name: Generate package.json
+        working-directory: surfer-vscode
+        run: python3 prepare.py
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run compile
+
+      - name: Lint
+        # The ESLint config is one directory up, away from node_modules.
+        run: NODE_PATH="$PWD/node_modules" npx eslint --resolve-plugins-relative-to . src --ext ts
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: fangshan-fixtures
+          path: ${{ runner.temp }}/fixtures
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: surfer-web
+          path: surfer-vscode/extension/surfer
+
+      - name: Get circt-verilog-lsp-server
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/circt"
+          gh release download "$CIRCT_LSP_RELEASE" -R "$CIRCT_REPO" -p "$CIRCT_LSP_ASSET" -O - \
+            | tar -xz -C "$RUNNER_TEMP/circt"
+          echo "circt-verilog-lsp-server from $CIRCT_REPO@$(cat "$RUNNER_TEMP/circt/COMMIT")"
+          echo "CIRCT_VERILOG_LSP=$RUNNER_TEMP/circt/circt-verilog-lsp-server" >> "$GITHUB_ENV"
+
+      - name: Unit tests
+        run: |
+          export CHISDI_FANGSHAN_FIXTURES="$RUNNER_TEMP/fixtures"
+          echo "CHISDI_FANGSHAN_FIXTURES=$CHISDI_FANGSHAN_FIXTURES" >> "$GITHUB_ENV"
+          node --test "out/chisel/test/*.test.js"
+
+      - name: Set up the display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          # Electron's sandbox needs unprivileged user namespaces, which
+          # Ubuntu 24.04 restricts through AppArmor.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # Each end-to-end run gets a second try: some quick-pick steps are
+      # timing-sensitive on a loaded machine.
+      - name: End-to-end tests, Verilog-text connectivity
+        run: |
+          for attempt in 1 2; do
+            env -u CIRCT_VERILOG_LSP xvfb-run -a node test-e2e/vscode/runner.js && exit 0
+            echo "::warning::end-to-end attempt $attempt failed (Verilog-text connectivity)"
+          done
+          exit 1
+
+      - name: End-to-end tests, circt-verilog-lsp-server
+        run: |
+          for attempt in 1 2; do
+            xvfb-run -a node test-e2e/vscode/runner.js && exit 0
+            echo "::warning::end-to-end attempt $attempt failed (circt-verilog-lsp-server)"
+          done
+          exit 1
