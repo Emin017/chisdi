@@ -2,13 +2,13 @@
 
 Chisdi is a fork of [Surfer](https://gitlab.com/surfer-project/surfer) for Chisel co-debugging in VS Code: the waveform is connected to your Chisel sources through the HGLDD debug info that `firtool` emits. This part of the README describes the fork; the original Surfer README follows after the divider below.
 
-<img width="1200" height="675" alt="Chisdi demo: bundle groups in Surfer's Variables list, Go to declaration and Show connections" src="https://github.com/user-attachments/assets/3416b9a8-3b72-474d-8bdc-9335b740db21" />
+<img width="1200" height="675" alt="Chisdi demo: bundle groups in Surfer's Variables list, Show connections, Go to declaration and Show driver" src="https://github.com/user-attachments/assets/87f78365-7b42-495c-90a2-dfc15a94b539" />
 
 *Selecting a scope lists its Chisel bundles as groups; clicking `io.input`
-adds the bundle to the waveform, and the group's right-click menu lists where
-its fields are connected. The recording predates a change to the group's
-**Go to declaration**: for `FixedIORawModule` ports like this one it no longer
-opens the field declaration (see [Bundles as groups](#bundles-as-groups)).*
+adds the bundle to the waveform, and its **Show connections** jumps to where
+its fields are connected. On the ALU's `sumRes`, **Go to declaration** opens
+`val sumRes = Mux(io.input.isAdd, sum, …)`, and with the cursor at 13 ps
+**Show driver** opens `sum`, the arm that was active then (`input_isAdd = 1`).*
 
 ## Chisel source-level waveform debugging in VS Code
 
