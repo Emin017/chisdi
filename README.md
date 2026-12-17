@@ -220,9 +220,14 @@ project in that window.
 
 #### Get the CIRCT language servers (required)
 
-`circt-verilog-lsp-server` and `circt-firrtl-lsp-server` from the CIRCT fork:
-download them or build them, see
-[The CIRCT language servers](#the-circt-language-servers).
+`circt-verilog-lsp-server` and `circt-firrtl-lsp-server` from the CIRCT fork.
+On Linux x86-64, download them:
+
+```sh
+curl -L https://github.com/Emin017/circt/releases/download/verilog-lsp-server/circt-lsp-servers-linux-x64.tar.gz | tar -xz
+```
+
+Or build them, see [The CIRCT language servers](#the-circt-language-servers).
 
 #### Also recommended
 
@@ -440,8 +445,8 @@ language servers:
 
 Released CIRCT has neither the requests the extension uses nor the FIRRTL
 server. Linux x86-64 binaries of both are in
-`circt-lsp-servers-linux-x64.tar.gz` on the
-[`verilog-lsp-server` release of the CIRCT fork](https://github.com/Emin017/circt/releases/tag/verilog-lsp-server),
+[`circt-lsp-servers-linux-x64.tar.gz`](https://github.com/Emin017/circt/releases/download/verilog-lsp-server/circt-lsp-servers-linux-x64.tar.gz)
+on the [`verilog-lsp-server` release of the CIRCT fork](https://github.com/Emin017/circt/releases/tag/verilog-lsp-server),
 which its CI rebuilds on every push to the branch (`COMMIT` in the archive
 names the commit). They are built on Ubuntu 24.04 for a standard Linux
 system; on NixOS run them through `programs.nix-ld`, or build them yourself
