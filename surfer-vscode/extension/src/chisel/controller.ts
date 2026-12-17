@@ -278,8 +278,11 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
     const pos = new vscode.Position(Math.max(0, range.beginLine - 1), Math.max(0, (range.beginColumn ?? 1) - 1))
     const doc = await vscode.workspace.openTextDocument(uri)
     const visible = vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === uri.toString())
+    // Otherwise the column of a source file already shown, so that opening
+    // another file does not split the waveform's column again.
+    const sourceColumn = vscode.window.visibleTextEditors.find((e) => e.document.uri.scheme === 'file')?.viewColumn
     const editor = await vscode.window.showTextDocument(doc, {
-      viewColumn: visible?.viewColumn ?? vscode.ViewColumn.Beside,
+      viewColumn: visible?.viewColumn ?? sourceColumn ?? vscode.ViewColumn.Beside,
       selection: new vscode.Range(pos, pos),
       preserveFocus: preview,
       preview,
