@@ -126,7 +126,8 @@ make sim-verilog CONFIG=DefaultConfig MFC_ARGS="$MFC"
 
 `--mlir-disable-threading` works around a firtool crash, see
 [below](#firtool-crashes-while-writing-the-debug-info); drop it with a
-firtool that has the fix.
+firtool that has the fix
+([llvm/circt#11902](https://github.com/llvm/circt/pull/11902)).
 
 - **Why not add options instead?** Options given through `SIM_ARGS` or
   `DEBUG_ARGS` end up *before* the Makefile's on the command line, and for
@@ -189,9 +190,10 @@ after all the Verilog and a few hundred `.dd` files have been written.
   above. firtool then took 26 minutes and peaked at 71 GB, against 9
   minutes and 39 GB for a fixed firtool with threads on.
 - **The fix** is a lock around that table in
-  `lib/Target/DebugInfo/EmitHGLDD.cpp`; it is not in a firtool release yet.
-  A firtool built with it completes on XiangShan with threads on. With such
-  a firtool, drop
+  `lib/Target/DebugInfo/EmitHGLDD.cpp`:
+  [llvm/circt#11902](https://github.com/llvm/circt/pull/11902), not merged
+  or in a firtool release yet. A firtool built with it completes on
+  XiangShan with threads on. With such a firtool, drop
   `--mlir-disable-threading` and add `--firtool-binary-path
   /path/to/firtool` to `MFC`.
 
