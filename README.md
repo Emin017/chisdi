@@ -190,6 +190,13 @@ nix build .#fangshan.debug.wave -o result-wave   # result-wave/wave.fst
   sources, in the layout the extension's tests read (see
   [Tests and CI](#tests-and-ci)).
 
+#### Example: XiangShan
+
+[The XiangShan tutorial](surfer-vscode/docs/xiangshan/README.md) does the
+same for a full-size core, the XiangShan RISC-V processor: Verilog with debug
+info from its Makefile, a CoreMark waveform, and VS Code set up on the
+XiangShan checkout. Its folder also has a Nix flake with the tools.
+
 ---
 
 ### 2. Install the extension
