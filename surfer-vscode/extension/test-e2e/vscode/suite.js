@@ -203,12 +203,8 @@ exports.run = async function () {
         return e && e.document.uri.fsPath.endsWith(file) && e.selection.active.line === line - 1 ? e : undefined
       }, 20000)
 
-    chisel.onEvent(session, { type: 'event', event: 'goto_group_declaration', id: group.id, name: group.name })
-    let e = await pickFirst('FangShanALU.scala', 16)
-    log(`group go to declaration -> FangShanALU.scala:16 ${JSON.stringify(e.document.lineAt(15).text.trim())}`)
-
     chisel.onEvent(session, { type: 'event', event: 'show_connections', id: group.id })
-    e = await pickFirst('FangShanEXU.scala', 76)
+    const e = await pickFirst('FangShanEXU.scala', 76)
     log(`group show connections -> FangShanEXU.scala:76 ${JSON.stringify(e.document.lineAt(75).text.trim())}`)
   }
 
@@ -226,9 +222,26 @@ exports.run = async function () {
     }, 10000)
     assert.equal(session.groups.get(added.id).kind, 'bundle', 'the group carries its Chisel bundle')
     log(`add_variable_group io.input -> "${added.name}"`)
+
+    // Go to declaration on a bundle group opens the declaration the debug
+    // info gives for its variable, here a Vec register in a plain Module.
+    const REG = 'TOP.FangShanTestBench.dut.reg_0'
+    chisel.onEvent(session, { type: 'event', event: 'scope_selected', scope: REG })
+    await until('variable groups sent for reg_0', () => session.groupScopes.has(REG), 10000)
+    chisel.onEvent(session, { type: 'event', event: 'add_variable_group', scope: REG, group: 'registers' })
+    const regs = await until('reg_0 registers added as a group', async () => {
+      const infos = await session.itemInfo()
+      return infos.find((i) => i.type === 'Group' && /reg_0\.registers$/.test(i.name))
+    }, 10000)
+    chisel.onEvent(session, { type: 'event', event: 'goto_group_declaration', id: regs.id, name: regs.name })
+    const decl = await until('editor at FangShanRegisters.scala:60', () => {
+      const e = vscode.window.activeTextEditor
+      return e && e.document.uri.fsPath.endsWith('FangShanRegisters.scala') && e.selection.active.line === 59 ? e : undefined
+    }, 10000)
+    log(`group go to declaration "${regs.name}" -> FangShanRegisters.scala:60 ${JSON.stringify(decl.document.lineAt(59).text.trim())}`)
   }
 
-  // Drivers / loads, from the server or the Verilog-text fallback.
+  // Drivers / loads, from circt-verilog-lsp-server.
   async function addedBy(event, variable) {
     const before = (await itemNames(session)).length
     chisel.onEvent(session, { type: 'event', event, variable })

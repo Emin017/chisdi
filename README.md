@@ -22,7 +22,7 @@ Chisel sources:
 | Right-click a Bundle/Vec `val` or an instance declaration → **Add Signal at Cursor to Waveform** | Its signals are added as nested groups named by the full bundle path (`io.input` > `io.input.bits` > `io.input.bits.srcBundle`) |
 | Select a scope in Surfer | Its Variables list shows bundles as collapsible groups; click a group's name to add the whole bundle to the waveform |
 | **Surfer: Group Waveform Signals by Chisel Bundle** (Command Palette) | Signals already in the waveform, e.g. added from Surfer's scope tree, are grouped the same way |
-| Right-click a bundle group in Surfer → **Go to declaration** | The bundle's field declaration (`val input = Flipped(new ALUInputBundle(...))`) and its Bundle class |
+| Right-click a bundle group in Surfer → **Go to declaration** | The declaration of the variable the bundle belongs to (`val io = IO(...)`, `val registers = RegInit(...)`), when the debug info places it in your code |
 | Right-click a bundle group or a signal → **Show connections** | A list of every place the bundle's fields (or the signal) are connected, assigned and read; pick one to jump there |
 | Right-click a signal in Surfer → **Add drivers** / **Add loads** | The signals feeding it, or fed by it, are added (across module boundaries) |
 | Place the cursor, then right-click a signal in Surfer → **Show driver** | The code driving it *at the cursor time* opens: the branch that ran, the mux input that was selected |
@@ -358,10 +358,11 @@ groups:
   firtool renamed because they are Verilog keywords (`input_0`) show the
   Chisel name (`input`).
 - **On a group's right-click menu:**
-  - **Go to declaration** lists the field declaration and the Bundle class.
-    It follows `Decoupled`/`Valid` wrappers to the payload's class. The
-    walk reads Scala declarations as text: a type it can't see in the source
-    (inferred, or from a library) ends it at the last field found.
+  - **Go to declaration** opens the declaration HGLDD gives for the variable
+    the bundle belongs to, such as `val io = IO(...)`. Nested bundles
+    (`io.in.bits`) go to that same variable. Ports of `FixedIORawModule`
+    designs have no such line in your code: HGLDD places them in the Chisel
+    library, so use **Show connections** for those.
   - **Show connections** lists the lines where the bundle's fields are
     connected, assigned or read, each with the fields it involves.
 - **Requirements:** this needs the Surfer build from this fork. Stock Surfer has

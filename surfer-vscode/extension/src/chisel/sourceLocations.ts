@@ -259,7 +259,7 @@ export class SourceLocator {
   }
 
   /** A candidate if `range` is in the user's code and not a module line. */
-  private precise(range: SourceRange, role: CandidateRole, label?: string): Candidate | undefined {
+  precise(range: SourceRange, role: CandidateRole, label?: string): Candidate | undefined {
     const file = this.resolver.resolve(range.file)
     if (!file || !file.inRoots || this.moduleLines().has(`${file.file}:${range.beginLine}`)) {
       return undefined

@@ -12,9 +12,8 @@ import { ActiveDriver, DriverResult, DriverStep, ValueSource } from './connectiv
 import { SourceResolver } from './sourceResolver'
 import { Candidate, LineSignals, SourceLocator } from './sourceLocations'
 import { FirrtlLspClient } from './firrtl/firrtlLsp'
-import { BundleGrouper, GroupInfo, Placement, bundleTitle } from './grouping'
-import { BundleNode, bundleOf, bundleSignals, moduleContents } from './hgldd/bundles'
-import { ScalaSources } from './scalaBundles'
+import { BundleGrouper, Placement, bundleTitle } from './grouping'
+import { BundleNode, bundleOf, bundleSignals, moduleContents, sourceName } from './hgldd/bundles'
 import { SessionHost, WaveSession } from './session'
 import { CallbackTransport } from './wcp/transport'
 import { TcpWcpListener } from './wcp/tcp'
@@ -59,7 +58,6 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
   lastShowDriver?: DriverResult
   private resolver?: SourceResolver
   private locator?: { index: HglddIndex; locator: Promise<SourceLocator> }
-  private scala?: { index: HglddIndex; sources: Promise<ScalaSources> }
   private watchers: vscode.Disposable[] = []
   private reloadTimer?: ReturnType<typeof setTimeout>
 
@@ -363,8 +361,8 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
     vscode.window.setStatusBarMessage(`Surfer: grouped ${n} bundle(s)`, 5000)
   }
 
-  /** "Go to declaration" on a group: the bundle's field declaration and its
-   *  Bundle class, or the instance declaration and the module class. */
+  /** "Go to declaration" on a group: the declaration of the variable a
+   *  bundle belongs to, or the instance declaration and the module class. */
   private async gotoGroupDeclaration(session: WaveSession, id: number, name: string): Promise<void> {
     const index = await this.getIndex()
     const info = session.groups.get(id)
@@ -376,22 +374,15 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
     }
     const candidates: Candidate[] = []
     if (info.kind === 'bundle') {
-      const def = await this.bundleDefinition(index, info)
-      if (def.field) {
-        candidates.push({
-          file: def.field.file,
-          range: { file: def.field.file, beginLine: def.field.line, beginColumn: def.field.column },
-          role: 'declared',
-          label: `val ${def.field.name}`,
-        })
-      }
-      if (def.type) {
-        candidates.push({
-          file: def.type.file,
-          range: { file: def.type.file, beginLine: def.type.line },
-          role: 'declared',
-          label: `class ${def.type.name}`,
-        })
+      // Where the debug info locates the variable, e.g. `val io = IO(...)`,
+      // when that is in the user's code.  Nested bundles (`io.in.bits`) have
+      // no location of their own; ports of FixedIORawModule designs are
+      // located in the Chisel library.
+      const variable = info.node.variable
+      const locator = await this.getLocator(index)
+      const c = variable.hgl && locator.precise(variable.hgl, 'declared', `val ${sourceName(variable.name, index.reservedWords)}`)
+      if (c) {
+        candidates.push(c)
       }
     } else {
       const parentPath = info.instancePath.slice(0, -1)
@@ -408,7 +399,11 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
       }
     }
     if (candidates.length === 0) {
-      void vscode.window.showInformationMessage(`Surfer: found no declaration of ${name} in your sources`)
+      void vscode.window.showInformationMessage(
+        info.kind === 'bundle'
+          ? `Surfer: the debug info locates ${name} outside your sources; "Show connections" lists where its fields are connected, assigned and read`
+          : `Surfer: found no declaration of ${name} in your sources`
+      )
       return
     }
     const target = candidates.length === 1 ? candidates[0] : await this.pickCandidate(name, candidates, `${name}: declaration`)
@@ -474,33 +469,6 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
     if (target) {
       await this.reveal(target.file, target.range)
     }
-  }
-
-  private async bundleDefinition(index: HglddIndex, info: GroupInfo & { kind: 'bundle' }) {
-    const mod = info.module.hgl && this.getResolver().resolve(info.module.hgl.file)
-    if (!mod || !info.module.hgl) {
-      return {}
-    }
-    return (await this.getScala(index)).findBundle(mod.file, info.module.hgl.beginLine, info.node.path)
-  }
-
-  /** Scala sources of the design: every directory holding a module's code. */
-  private getScala(index: HglddIndex): Promise<ScalaSources> {
-    if (this.scala?.index !== index) {
-      const dirs = new Set<string>()
-      for (const m of index.modules.values()) {
-        const f = m.hgl && this.getResolver().resolve(m.hgl.file)
-        if (f?.inRoots) {
-          dirs.add(path.dirname(f.file))
-        }
-      }
-      const sources = ScalaSources.load([...dirs], {
-        readFile: (f) => fs.readFile(f, 'utf8'),
-        readdir: (d) => fs.readdir(d, { withFileTypes: true }),
-      })
-      this.scala = { index, sources }
-    }
-    return this.scala.sources
   }
 
   private moduleAt(index: HglddIndex, root: HglddModule, instancePath: string[]): HglddModule | undefined {
@@ -1069,7 +1037,6 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
     this.indexPromise = undefined
     this.resolver = undefined
     this.locator = undefined
-    this.scala = undefined
     this.dropServers()
     this.watchDebugInfo()
     // Variable lists show bundles of the debug info that was just dropped.

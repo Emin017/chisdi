@@ -1,14 +1,12 @@
 import { test, describe, before, after } from 'node:test'
 import * as assert from 'node:assert/strict'
 import * as fs from 'fs'
-import * as fsp from 'fs/promises'
 import * as path from 'path'
 import { loadHgldd } from '../hgldd/load'
 import { HglddIndex } from '../hgldd/index'
 import { HglddModule } from '../hgldd/types'
 import { BundleNode, bundleOf, moduleContents, sourceName } from '../hgldd/bundles'
 import { BundleGrouper, GroupInfo, Placement, bundleTitle, portName } from '../grouping'
-import { ScalaSources } from '../scalaBundles'
 
 import { FIXTURES, FANGSHAN_FIXTURES, needsFangshan } from './fixtures'
 
@@ -21,7 +19,6 @@ const RESERVED: ReadonlySet<string> = new Set(
 )
 import { VERILOG_SERVER, verilogServer } from './recordedServer'
 
-const SRC = path.join(FANGSHAN_FIXTURES, 'fangshan-src/fangshan/src')
 
 /** Renders a bundle tree as indented lines. */
 function render(n: BundleNode, ind = ''): string[] {
@@ -271,31 +268,5 @@ describe('BundleGrouper', { skip: needsFangshan || (!VERILOG_SERVER && 'set CIRC
     ])
     assert.equal(grouper.findBundle(ifu, 'io.input.bits')?.name, 'io.input.bits')
     assert.equal(grouper.findBundle(ifu, 'io.nothing'), undefined)
-  })
-})
-
-describe('Scala bundle declarations', { skip: needsFangshan }, () => {
-  let scala: ScalaSources
-  before(async () => {
-    scala = await ScalaSources.load([SRC], {
-      readFile: (f) => fsp.readFile(f, 'utf8'),
-      readdir: (d) => fsp.readdir(d, { withFileTypes: true }),
-    })
-  })
-  const find = (file: string, line: number, comps: string[]) => {
-    const r = scala.findBundle(path.join(SRC, file), line, comps)
-    return [r.field && `val ${r.field.name} ${path.basename(r.field.file)}:${r.field.line}`, r.type && `class ${r.type.name}`]
-  }
-
-  test('a FixedIO port bundle: interface field and Bundle class', () => {
-    assert.deepEqual(find('FangShanALU.scala', 24, ['io', 'input']), ['val input FangShanALU.scala:16', 'class ALUInputBundle'])
-  })
-
-  test('through a DecoupledIO wrapper to a nested bundle', () => {
-    assert.deepEqual(find('FangShanEXU.scala', 59, ['io', 'input', 'bits', 'srcBundle']), [
-      'val srcBundle FangShanBundle.scala:92',
-      'class SrcBundle',
-    ])
-    assert.deepEqual(find('FangShanEXU.scala', 59, ['io', 'input']), ['val input FangShanEXU.scala:49', undefined])
   })
 })
