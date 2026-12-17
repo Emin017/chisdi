@@ -5,8 +5,10 @@ Chisdi is a fork of [Surfer](https://gitlab.com/surfer-project/surfer) for Chise
 <img width="1200" height="675" alt="Chisdi demo: bundle groups in Surfer's Variables list, Go to declaration and Show connections" src="https://github.com/user-attachments/assets/3416b9a8-3b72-474d-8bdc-9335b740db21" />
 
 *Selecting a scope lists its Chisel bundles as groups; clicking `io.input`
-adds the bundle to the waveform, and the group's right-click menu jumps to its
-declaration and to where it is connected.*
+adds the bundle to the waveform, and the group's right-click menu lists where
+its fields are connected. The recording predates a change to the group's
+**Go to declaration**: for `FixedIORawModule` ports like this one it no longer
+opens the field declaration (see [Bundles as groups](#bundles-as-groups)).*
 
 ## Chisel source-level waveform debugging in VS Code
 
@@ -30,8 +32,9 @@ Chisel sources:
 Waveforms can be shown inside VS Code (the default Surfer editor) or in the
 native Surfer application.
 
-Status: experimental, uncommitted work on the `chisel-codebug` branch. It has
-been tested on the `fangshan` design (Chisel → firtool → Verilator → FST).
+Status: experimental, on the `chisel-codebug` branch. It is tested on the
+`fangshan` design (Chisel → firtool → Verilator → FST), also in CI (see
+[Tests and CI](#tests-and-ci)).
 
 ---
 
@@ -61,10 +64,15 @@ been tested on the `fangshan` design (Chisel → firtool → Verilator → FST).
   records the instance hierarchy. This is the map between the waveform and
   your code.
 - **Waveform Control Protocol (WCP).** Surfer's remote-control protocol. The
-  extension greets Surfer and announces that it handles `goto_declaration`,
-  `add_drivers` and `add_loads`. Surfer then shows those entries in a signal's
-  right-click menu and sends an event when one is clicked. The extension in
-  turn sends `add_items` / `add_scope` to put signals on the waveform.
+  extension greets Surfer and announces the events it handles:
+  `goto_declaration`, `add_drivers`, `add_loads`, `show_driver`,
+  `show_connections`, and for bundle groups `goto_group_declaration`,
+  `scope_selected` and `add_variable_group`. Surfer then shows the matching
+  entries in its right-click menus and sends an event when one is clicked. The
+  extension in turn sends commands that put signals and groups on the waveform
+  (`add_items`, `add_scope`, the group commands) and read signal values at
+  the cursor (`get_values`). The group commands, `get_values` and all events
+  but the first three are added by this fork.
   - In the embedded viewer, WCP runs inside the webview through Surfer's WASM
     entry points. Nothing to configure.
   - For native Surfer, the extension listens on a local TCP port and starts
@@ -107,8 +115,7 @@ been tested on the `fangshan` design (Chisel → firtool → Verilator → FST).
 
   The extension follows signals through ports into parent and child
   instances. It also looks through firtool's `_`-prefixed temporaries, which
-  simulators usually don't trace. On fangshan the two sources give identical
-  answers.
+  simulators usually don't trace.
 - **The active driver at the cursor.** Only the language server can answer
   this. Its `circt/signalDrivers` request returns the statements driving a
   signal and the names whose values decide between them. Surfer supplies those
@@ -153,7 +160,7 @@ mode (checked with firtool 1.108 and CIRCT main).
 
 Keep the `.fir` file Chisel emits next to the Verilog, and point
 `surfer.chisel.firrtlPaths` at it. With fangshan:
-`nix build --impure -f codebug/fangshan-debug.nix fir -o codebug/result-fir`.
+`nix build .#fangshan.debug.fir -o result-fir` (see below).
 
 - It must come from the same elaboration as the Verilog.
 - Re-elaborating is fine for your own code: on fangshan only the generated
@@ -168,15 +175,20 @@ absence.
 
 #### Example: fangshan
 
-`codebug/fangshan-debug.nix` overrides fangshan's own build without editing it:
+[fangshan](https://github.com/Emin017/fangshan)'s flake has a debug build of
+its testbench, `fangshan.debug`. In a fangshan checkout:
 
 ```sh
-nix build --impure -f codebug/fangshan-debug.nix rtl -o codebug/result-rtl
-nix build --impure -f codebug/fangshan-debug.nix fir -o codebug/result-fir
-nix build --impure -f codebug/fangshan-debug.nix verilated -o codebug/result-verilated
-./codebug/result-verilated/bin/VFangShanTestBench \
-  +wave-path=$PWD/codebug/wave.fst +dump-start=0 +dump-end=2000
+nix build .#fangshan.debug.rtl -o result-rtl     # *.sv, *.dd and filelist.f
+nix build .#fangshan.debug.fir -o result-fir     # the .fir Chisel wrote
+nix build .#fangshan.debug.wave -o result-wave   # result-wave/wave.fst
 ```
+
+- `nix build .#fangshan.debug.verilated` builds the traced emulator, to run it
+  yourself: `result/bin/VFangShanTestBench +wave-path=$PWD/wave.fst +dump-start=0 +dump-end=2000`.
+- `fangshan.debug.fixtures` puts all of the above, with part of the Scala
+  sources, in the layout the extension's tests read (see
+  [Tests and CI](#tests-and-ci)).
 
 ---
 
@@ -216,6 +228,12 @@ download them or build them, see
 
 - **Metals** (`scalameta.metals`): makes **Add Signal at Cursor** work on uses
   of a `val`, not just on its declaration line.
+  - Metals imports a mill build with the mill version in `.mill-version`,
+    and with none, with the latest mill. Mill 1.x compiles each `.scala`
+    file of a mill 0.11 project such as fangshan as a separate script, which
+    fails. Add a `.mill-version` (`0.11.12` for fangshan), and start VS Code
+    on the project from its `nix develop` shell so the build's dependencies
+    are in place.
 - Any extension that gives `.scala` files the `scala` language mode (Metals
   does): the editor context-menu entry only appears in Scala files.
 
@@ -229,16 +247,16 @@ Put this in your project's `.vscode/settings.json`, adjusted to your paths:
 {
   // Required: where the *.dd files are (searched recursively).
   // Turns the feature on; while empty the extension behaves like stock Surfer.
-  "surfer.chisel.hglddPaths": ["${workspaceFolder}/codebug/result-rtl"],
+  "surfer.chisel.hglddPaths": ["${workspaceFolder}/result-rtl"],
 
   // Recommended: the .fir files Chisel wrote (files or directories).
-  "surfer.chisel.firrtlPaths": ["${workspaceFolder}/codebug/result-fir"],
+  "surfer.chisel.firrtlPaths": ["${workspaceFolder}/result-fir"],
 
-  // Where your Scala sources live, if not inside the workspace folder.
-  "surfer.chisel.sourceRoots": ["${workspaceFolder}/fangshan"],
+  // Optional: where your Scala sources live, if not inside the workspace folder.
+  "surfer.chisel.sourceRoots": ["/path/to/more/sources"],
 
   // Optional: explicit rewrites for paths in the debug info, tried first.
-  "surfer.chisel.pathMappings": { "/build": "${workspaceFolder}/fangshan" },
+  "surfer.chisel.pathMappings": { "/build": "${workspaceFolder}" },
 
   // Optional: waveform scope that corresponds to the design's top module.
   // Normally learned automatically (see below).
@@ -421,9 +439,13 @@ language servers:
   `surfer.chisel.firrtlPaths` with CIRCT's FIRRTL parser.
 
 Released CIRCT has neither the requests the extension uses nor the FIRRTL
-server. Linux x86-64 binaries of both are on the
+server. Linux x86-64 binaries of both are in
+`circt-lsp-servers-linux-x64.tar.gz` on the
 [`verilog-lsp-server` release of the CIRCT fork](https://github.com/Emin017/circt/releases/tag/verilog-lsp-server),
-built by its CI. Or build them from the
+which its CI rebuilds on every push to the branch (`COMMIT` in the archive
+names the commit). They are built on Ubuntu 24.04 for a standard Linux
+system; on NixOS run them through `programs.nix-ld`, or build them yourself
+from the
 [`verilog-lsp-connectivity` branch](https://github.com/Emin017/circt/tree/verilog-lsp-connectivity):
 
 ```sh
@@ -447,6 +469,8 @@ ninja -C build bin/circt-verilog-lsp-server bin/circt-firrtl-lsp-server
   - `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF` avoids
     `CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS-NOTFOUND: command not found` with
     CMake 4.
+- **Optional:** `-DCIRCT_SLANG_USE_THREADS=ON` lets slang parse large
+  filelists on several threads. The released binaries are built with it.
 - **The branch also fixes two bugs in the stock server** that make it unusable
   on split firtool output:
   - a crash (`Thread pool is not available`) on projects of 4 or more files;
@@ -457,6 +481,40 @@ ninja -C build bin/circt-verilog-lsp-server bin/circt-firrtl-lsp-server
   `filelist.f` entries resolve.
 - **Without them,** the features that need them show an error naming the
   setting; going to an HGLDD declaration still works.
+
+---
+
+### Tests and CI
+
+```sh
+cd chisdi/surfer-vscode
+python3 prepare.py         # writes extension/package.json (build_extension.sh does this too)
+cd extension
+npm ci
+npm run test:chisel        # type check, then the unit tests
+npm run test:chisel-e2e    # the end-to-end suite in a real VS Code
+```
+
+- **Unit tests** run without anything else: tests that need a CIRCT server
+  replay its recorded replies (`test-fixtures/chisel/**/*.json`).
+  - `CIRCT_VERILOG_LSP` and `CIRCT_FIRRTL_LSP` run them against live
+    servers instead; add `CHISDI_RECORD_SERVERS=1` to re-record the replies.
+  - `CHISDI_FANGSHAN_FIXTURES` adds the tests on fangshan. Point it at
+    `nix build github:Emin017/fangshan#fangshan.debug.fixtures -o fangshan-fixtures`.
+    Most of them also need the live servers.
+- **The end-to-end suite** opens the fangshan waveform in VS Code and drives
+  the features through injected WCP events. It needs:
+  - `CHISDI_FANGSHAN_FIXTURES`, `CIRCT_VERILOG_LSP` and `CIRCT_FIRRTL_LSP`;
+  - the Surfer web build in `extension/surfer` (`build_extension.sh`);
+  - a display; on a headless machine wrap the command in `xvfb-run -a`;
+  - on NixOS, `VSCODE_EXECUTABLE=<vscode>/lib/vscode/code`. Elsewhere VS Code
+    is downloaded.
+- **CI** (`.github/workflows/vscode-extension.yml`) runs when a push to
+  `chisel-codebug` or `main`, or a pull request, touches the extension or the
+  Surfer code it bundles. It builds the fangshan fixtures at a pinned
+  fangshan commit and the Surfer web build, downloads both servers from the
+  CIRCT fork's release, and runs the type check, ESLint, the unit tests and
+  the end-to-end suite.
 
 ---
 
@@ -472,6 +530,11 @@ logs:
 | Symptom | Likely cause |
 |---|---|
 | No **Go to declaration** / **Add drivers** in Surfer's menu | `hglddPaths` was empty when the waveform was opened. Set it and reopen the waveform. |
+| "circt-verilog-lsp-server: set surfer.chisel.verilogLspPath…" | Set it to the server (see [The CIRCT language servers](#the-circt-language-servers)). |
+| "…is too old: build it from the verilog-lsp-connectivity branch…" | The server lacks the requests the extension uses. Use the fork's release or rebuild from the branch. |
+| "circt-firrtl-lsp-server: set surfer.chisel.firrtlLspPath to read surfer.chisel.firrtlPaths" | Set `firrtlLspPath`, or remove `firrtlPaths`. |
+| Bundle groups show firtool's names (`input_0`) | The Verilog server was not running yet, or is not configured: it reports the words firtool renames. The Variables list is redrawn once it is up; regroup groups already in the waveform. |
+| A bundle group's **Go to declaration** says it is located "outside your sources" | The bundle is a port of a `FixedIORawModule` design, which HGLDD places in the Chisel library. Use **Show connections**. |
 | "no Chisel debug info for TOP.…" | The signal is outside the design (e.g. the testbench), the `.dd` files are from a different build than the waveform, or `rootScope` is wrong. |
 | "…maps to X, but none of its source files were found" | Set `sourceRoots` (or `pathMappings`) so the paths in the debug info resolve. |
 | Jumps to the module line | Nothing more precise is known. Set `surfer.chisel.firrtlPaths`; on fangshan that leaves 6 of 633 signals at a module line. |
@@ -488,6 +551,9 @@ logs:
   PLA, `Counter`, ports of `FixedIORawModule`) carry library locations. The
   call site in your code is not recorded anywhere, so the extension can't jump
   there.
+- **Bundle declarations:** a bundle group's **Go to declaration** opens the
+  variable HGLDD locates, not a nested field's declaration or the Bundle
+  class, and nothing for ports of `FixedIORawModule` designs.
 - **Bundle fields firtool made constant:** when a field is tied to a constant
   (a `ready` that is always 1, an unused AXI field), the debug info holds the
   constant instead of a signal. The extension then uses the Verilog signal
