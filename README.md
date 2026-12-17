@@ -192,10 +192,11 @@ nix build .#fangshan.debug.wave -o result-wave   # result-wave/wave.fst
 
 #### Example: XiangShan
 
-[The XiangShan tutorial](surfer-vscode/docs/xiangshan/README.md) does the
-same for a full-size core, the XiangShan RISC-V processor: Verilog with debug
-info from its Makefile, a CoreMark waveform, and VS Code set up on the
-XiangShan checkout. Its folder also has a Nix flake with the tools.
+[The XiangShan tutorial](https://github.com/Emin017/chisdi/issues/2) does
+the same for a full-size core, the XiangShan RISC-V processor: Verilog with
+debug info from its Makefile, a CoreMark waveform, and VS Code set up on the
+XiangShan checkout. The Nix flake it uses is in
+[`surfer-vscode/docs/xiangshan`](surfer-vscode/docs/xiangshan/flake.nix).
 
 ---
 
