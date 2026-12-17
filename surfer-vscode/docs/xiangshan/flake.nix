@@ -37,10 +37,10 @@
       # and put the new hash here.
       circt-lsp-servers = pkgs.stdenv.mkDerivation {
         pname = "circt-lsp-servers";
-        version = "702c6699b"; # COMMIT in the archive
+        version = "a5003932e"; # COMMIT in the archive
         src = pkgs.fetchurl {
           url = "https://github.com/Emin017/circt/releases/download/verilog-lsp-server/circt-lsp-servers-linux-x64.tar.gz";
-          hash = "sha256-D8W01nMpQFmTLmTVNMK5puuMC15pkAimjjjNFlgbmAs=";
+          hash = "sha256-UsseZsgbhmcw2tOBziU1qh7xWUG/NXaNizfmTG3rPME=";
         };
         # Built on Ubuntu with libstdc++ linked in; they need zlib and libgcc_s.
         nativeBuildInputs = [ pkgs.autoPatchelfHook ];
