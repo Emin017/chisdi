@@ -19,7 +19,11 @@ export interface LspProcessOptions {
 export type Requester = (method: string, params: unknown) => Promise<unknown>
 
 export class LspProcess {
-  private buffer = Buffer.alloc(0)
+  /** Received bytes not yet handled, and their total length. */
+  private chunks: Buffer[] = []
+  private size = 0
+  /** Bytes the message being received needs in all, once its header is in. */
+  private needed = 0
   private nextId = 1
   private readonly pending = new Map<
     number,
@@ -124,24 +128,34 @@ export class LspProcess {
   }
 
   private onData(chunk: Buffer) {
-    this.buffer = Buffer.concat([this.buffer, chunk])
+    // A large reply (a whole module's connectivity can be hundreds of MB)
+    // arrives in 64 KB chunks: keep them apart until the message is complete,
+    // as joining them on every chunk takes quadratic time.
+    this.chunks.push(chunk)
+    this.size += chunk.length
+    if (this.size < this.needed) {
+      return
+    }
+    let buffer = this.chunks.length === 1 ? this.chunks[0] : Buffer.concat(this.chunks, this.size)
+    this.needed = 0
     for (;;) {
-      const sep = this.buffer.indexOf('\r\n\r\n')
+      const sep = buffer.indexOf('\r\n\r\n')
       if (sep < 0) {
-        return
+        break
       }
-      const header = /Content-Length:\s*(\d+)/i.exec(this.buffer.subarray(0, sep).toString())
+      const header = /Content-Length:\s*(\d+)/i.exec(buffer.subarray(0, sep).toString())
       if (!header) {
         // Not a header we understand; drop it rather than stalling forever.
-        this.buffer = this.buffer.subarray(sep + 4)
+        buffer = buffer.subarray(sep + 4)
         continue
       }
       const len = Number(header[1])
-      if (this.buffer.length < sep + 4 + len) {
-        return
+      if (buffer.length < sep + 4 + len) {
+        this.needed = sep + 4 + len
+        break
       }
-      const body = this.buffer.subarray(sep + 4, sep + 4 + len).toString('utf8')
-      this.buffer = this.buffer.subarray(sep + 4 + len)
+      const body = buffer.subarray(sep + 4, sep + 4 + len).toString('utf8')
+      buffer = buffer.subarray(sep + 4 + len)
       let msg: { id?: number; result?: unknown; error?: { message: string }; method?: string }
       try {
         msg = JSON.parse(body)
@@ -158,5 +172,7 @@ export class LspProcess {
         }
       }
     }
+    this.chunks = buffer.length > 0 ? [buffer] : []
+    this.size = buffer.length
   }
 }
