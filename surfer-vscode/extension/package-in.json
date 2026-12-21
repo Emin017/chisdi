@@ -80,7 +80,7 @@
             "type": "string"
           },
           "default": [],
-          "markdownDescription": "Optional: the `.fir` files Chisel wrote (files or directories, searched recursively). firtool drops the Scala location of plain connections such as `a.io.x := y`; the FIRRTL keeps it, so **Go to declaration** and **Add Signal at Cursor** can use those lines. Read by `surfer.chisel.firrtlLspPath`."
+          "markdownDescription": "The `.fir` files Chisel wrote (files or directories, searched recursively). firtool drops the Scala location of plain connections such as `a.io.x := y`; the FIRRTL keeps it, so **Go to declaration** can use those lines. **Add Signal at Cursor** needs it on lines that declare nothing (connections and expressions). Read by `surfer.chisel.firrtlLspPath`."
         },
         "surfer.chisel.sourceRoots": {
           "type": "array",

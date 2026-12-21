@@ -5,7 +5,7 @@
 // The server answers every question about the emitted Verilog: per-module
 // connectivity (`circt/moduleConnectivity`), what drives a signal
 // (`circt/signalDrivers`), and the source locations firtool's comments give
-// (`circt/moduleSymbols`, `circt/signalSources`, `circt/signalsAtSource`).
+// (`circt/moduleSymbols`, `circt/signalSources`).
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { pathToFileURL, fileURLToPath } from 'url'
@@ -169,17 +169,6 @@ export interface LspUse {
   sources: LspSource[]
 }
 
-/** A signal of a statement or connection located at a source line. */
-export interface LspSignalAt {
-  module: string
-  /** Child instance when the signal is a port of an instance. */
-  instance?: string
-  signal: string
-  role: 'driven' | 'used'
-  /** The matching location; only the file name was compared. */
-  source: LspSource
-}
-
 /** Source locations of the design's Verilog. */
 export interface VerilogSources {
   /** Ports of a module, and its declarations of `names` and of the names
@@ -188,9 +177,6 @@ export interface VerilogSources {
   /** Where `signal` of `module` is driven, read or connected; with
    *  `instance`, the connection of that child's port `signal`. */
   uses(module: HglddModule, signal: string, instance?: string): Promise<LspUse[]>
-  /** Signals of every module whose statements are located at `line` of a
-   *  file named like `file`. */
-  signalsAt(file: string, line: number): Promise<LspSignalAt[]>
 }
 
 export interface VerilogLspOptions {
@@ -292,13 +278,6 @@ export class VerilogLspClient {
     return r?.uses ?? []
   }
 
-  /** Signals of the modules of `svFile` located at `line` of `file`. */
-  async signalsAtSource(svFile: string, file: string, line: number): Promise<LspSignalAt[]> {
-    const uri = await this.open(svFile)
-    const r = await this.request('circt/signalsAtSource', { textDocument: { uri }, file, line })
-    return (r ?? []) as LspSignalAt[]
-  }
-
   /** A DriverQuery; replies without values are cached. `svFileOf` locates a
    *  module's file. */
   driverQuery(svFileOf: (module: HglddModule) => string | undefined): DriverQuery {
@@ -325,9 +304,9 @@ export class VerilogLspClient {
     }
   }
 
-  /** VerilogSources over the modules `modules`, whose files `svFileOf`
-   *  locates; replies are cached. */
-  verilogSources(modules: () => Iterable<HglddModule>, svFileOf: (module: HglddModule) => string | undefined): VerilogSources {
+  /** VerilogSources over the modules whose files `svFileOf` locates; replies
+   *  are cached. */
+  verilogSources(svFileOf: (module: HglddModule) => string | undefined): VerilogSources {
     const cached = cache()
     return {
       symbols: (module, names) => {
@@ -344,19 +323,6 @@ export class VerilogLspClient {
         return (await cached(`u\0${module.moduleName}\0${instance ?? ''}\0${signal}`, () =>
           this.signalSources(file, module.moduleName, signal, instance)
         ))!
-      },
-      signalsAt: async (file, line) => {
-        const files = new Set<string>()
-        for (const m of modules()) {
-          const f = svFileOf(m)
-          if (f) {
-            files.add(f)
-          }
-        }
-        const all = await Promise.all(
-          [...files].map((sv) => cached(`a\0${sv}\0${path.basename(file)}\0${line}`, () => this.signalsAtSource(sv, file, line)))
-        )
-        return all.flatMap((r) => r ?? [])
       },
     }
   }

@@ -89,10 +89,7 @@ for (const withFir of [true, false]) {
       // Older fixtures name the Verilog by its build path; use the copies.
       const hdlDir = path.dirname([...index.modules.values()].find((m) => m.hdl)!.hdl!.file)
       const resolver = new SourceResolver({ roots: [SRC], mappings: { [hdlDir]: RTL } })
-      const sources = verilog.verilogSources(
-        () => index.modules.values(),
-        (m) => m.hdl && resolver.resolve(m.hdl.file)?.file
-      )
+      const sources = verilog.verilogSources((m) => m.hdl && resolver.resolve(m.hdl.file)?.file)
       locator = new SourceLocator(index, resolver, sources, withFir ? firrtl : undefined)
     })
     after(stopServers)
@@ -129,24 +126,30 @@ for (const withFir of [true, false]) {
       if (withFir) {
         assert.deepEqual(signals(ls), ['driven alu.input_rs1', 'used input_bits_srcBundle_rs1'])
       } else {
-        assert.deepEqual(ls, []) // firtool dropped this line
+        assert.deepEqual(ls, [])
       }
     })
 
-    test('a line with logic (line 78) works from the Verilog comments too', async () => {
+    test('a line with logic (line 78) yields what it drives and reads', async () => {
       const ls = signals(await locator.signalsAtLine(EXU, 78))
-      assert.ok(ls.includes('driven alu.input_isAdd'), ls.join(', '))
-      assert.ok(ls.some((s) => s.startsWith('used input_bits_ctrlSigs_aluOpcode')), ls.join(', '))
+      if (withFir) {
+        assert.ok(ls.includes('driven alu.input_isAdd'), ls.join(', '))
+        assert.ok(ls.some((s) => s.startsWith('used input_bits_ctrlSigs_aluOpcode')), ls.join(', '))
+      } else {
+        assert.deepEqual(ls, []) // the signals of a line come from the FIRRTL only
+      }
     })
 
     test('io.output.result := MuxLookup(aluOp, sum)(...) drives the port and reads the alternatives', async () => {
       const ls = signals(await locator.signalsAtLine(ALU, 49))
+      if (!withFir) {
+        assert.deepEqual(ls, [])
+        return
+      }
       for (const read of ['sum', 'xor_0', 'and_0', 'shiftedRes', 'input_func3Opcode']) {
         assert.ok(ls.includes(`used ${read}`), ls.join(', '))
       }
-      // Only the FIRRTL text names the port; in the Verilog it is assigned
-      // through an untraced `_` temporary.
-      assert.equal(ls[0] === 'driven output_result', withFir)
+      assert.equal(ls[0], 'driven output_result')
     })
   })
 }

@@ -26,7 +26,6 @@ const NO_CONNECTIVITY: ConnectivityProvider = { drivers: async () => [], loads: 
 const NO_VERILOG_SOURCES: VerilogSources = {
   symbols: async () => undefined,
   uses: async () => [],
-  signalsAt: async () => [],
 }
 
 /** Handle returned to the waveform editor for one webview. */
@@ -729,7 +728,14 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
 
     const hits = await this.hitsAtCursor(index, editor)
     // Lines that declare nothing (connections like `a.io.x := y`, or
-    // expressions): the signals their statements assign and read.
+    // expressions): the signals their statements assign and read, which
+    // only the FIRRTL knows.
+    if (hits.length === 0 && vscode.workspace.getConfiguration(CONFIG).get<string[]>('firrtlPaths', []).length === 0) {
+      void vscode.window.showWarningMessage(
+        'Surfer: this line declares no signal. Set surfer.chisel.firrtlPaths to add the signals its statements assign and read.'
+      )
+      return
+    }
     const lineSignals: LineSignals[] =
       hits.length === 0
         ? await (await this.getLocator(index)).signalsAtLine(editor.document.uri.fsPath, editor.selection.active.line + 1)
@@ -968,7 +974,7 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
     if (this.locator?.index !== index) {
       const locator = (async () => {
         const [verilog, firrtl] = await Promise.all([this.getVerilogServer(index), this.getFirrtlServer(index)])
-        const sources = verilog ? verilog.verilogSources(() => index.modules.values(), (m) => this.svFileOf(m)) : NO_VERILOG_SOURCES
+        const sources = verilog ? verilog.verilogSources((m) => this.svFileOf(m)) : NO_VERILOG_SOURCES
         return new SourceLocator(index, this.getResolver(), sources, firrtl)
       })()
       this.locator = { index, locator }

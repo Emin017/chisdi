@@ -103,8 +103,11 @@ Status: experimental, on the `chisel-codebug` branch. It is tested on the
   operand). `alu.io.input.rs1 := ...` therefore appears in neither the Verilog
   nor HGLDD. The `.fir` Chisel writes still has it, so
   `surfer.chisel.firrtlPaths` recovers these lines; `circt-firrtl-lsp-server`
-  reads them with CIRCT's FIRRTL parser. Expression lines (e.g.
-  `... := io.x(0)`) already work from the Verilog comments without it.
+  reads them with CIRCT's FIRRTL parser. **Add Signal at Cursor** on a line
+  that declares nothing (a connection or an expression such as
+  `... := io.x(0)`) takes the signals from the FIRRTL only; without
+  `firrtlPaths` it warns instead. (The Verilog server would have to compile
+  every module's file to answer, which is not practical on a large design.)
 - **Scala → waveform.** On a use of a `val`, the extension asks the language
   server (Metals) for its definition, then looks that line up in the debug
   info. Without Metals it uses the line the cursor is on, which works on
@@ -289,7 +292,7 @@ Put this in your project's `.vscode/settings.json`, adjusted to your paths:
 | Setting | Default | Meaning |
 |---|---|---|
 | `surfer.chisel.hglddPaths` | `[]` | Directories searched recursively for `*.dd` files. **Required.** |
-| `surfer.chisel.firrtlPaths` | `[]` | `.fir` files or directories from the same elaboration. Recommended: adds the Scala lines of plain connections. Needs `firrtlLspPath`. |
+| `surfer.chisel.firrtlPaths` | `[]` | `.fir` files or directories from the same elaboration. Recommended: adds the Scala lines of plain connections, and **Add Signal at Cursor** needs it on lines that declare nothing. Needs `firrtlLspPath`. |
 | `surfer.chisel.sourceRoots` | `[]` | Extra directories holding your sources. The workspace folders are always included. |
 | `surfer.chisel.pathMappings` | `{}` | Prefix rewrites for source and Verilog paths in the debug info, e.g. `{"/build": "/home/me/proj"}`. The longest matching prefix wins. |
 | `surfer.chisel.rootScope` | `""` | Waveform scope of the design top, e.g. `TOP.FangShanTestBench` or `TOP.tb.dut`. |
@@ -552,7 +555,8 @@ logs:
 | "…maps to X, but none of its source files were found" | Set `sourceRoots` (or `pathMappings`) so the paths in the debug info resolve. |
 | Jumps to the module line | Nothing more precise is known. Set `surfer.chisel.firrtlPaths`; on fangshan that leaves 6 of 633 signals at a module line. |
 | Opens a file under `/nix/store` | The signal is created inside Chisel library code; this is its implementation. |
-| **Add Signal at Cursor** says "no signals for this source line" on a connection | Set `surfer.chisel.firrtlPaths`: firtool drops the location of plain connections. |
+| **Add Signal at Cursor** says "this line declares no signal. Set surfer.chisel.firrtlPaths…" | Set `surfer.chisel.firrtlPaths`: the signals of connections and expressions come from the FIRRTL only. |
+| **Add Signal at Cursor** says "no signals for this source line" | The FIRRTL has no statement there (e.g. a comment or blank line), or the `.fir` is from another elaboration. |
 | **Add Signal at Cursor** finds nothing on a use of a `val` | Metals is not running, so only the cursor line is checked. Use it on the declaration line, or start Metals. |
 | No `.dd` files written | Use absolute paths for `-o` and `--hgldd-output-dir` (see above), and check that `--strip-debug-info` is gone. |
 | Native Surfer exits right away on NixOS | Surfer loads its X11/GL libraries at runtime. Run it from an environment that provides them (or unset `WAYLAND_DISPLAY` and put libX11, libxkbcommon, libglvnd and `/run/opengl-driver/lib` on `LD_LIBRARY_PATH`). |

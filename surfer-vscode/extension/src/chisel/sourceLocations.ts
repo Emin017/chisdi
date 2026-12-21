@@ -9,10 +9,11 @@
 //  3. the `// file:line` comments firtool puts on Verilog statements, from
 //     circt-verilog-lsp-server.
 //
+// The signals of a source line come from the FIRRTL alone.
+//
 // "Precise" means a line in the user's sources that is not a module's class
 // line: Chisel attributes everything it cannot place (ports of
 // FixedIORawModule, firtool-made copies) to the module, which is no help.
-import * as path from 'path'
 import { LspSource, VerilogSources } from './connectivity/verilogLsp'
 import { FirrtlSources } from './firrtl/firrtlLsp'
 import { FlatInstance, HglddIndex, WaveformResolution } from './hgldd/index'
@@ -188,9 +189,11 @@ export class SourceLocator {
   }
 
   /** Signals that the statements at `line` of `file` assign, connect or read,
-   *  in every module whose code is in that file. */
+   *  in every module whose code is in that file.  They come from the FIRRTL
+   *  only: without it, nothing is found.  (The Verilog server would have to
+   *  compile every module's file to answer, which a large design cannot
+   *  afford.) */
   async signalsAtLine(file: string, line: number): Promise<LineSignals[]> {
-    const target = path.resolve(file)
     const out: LineSignals[] = []
     const push = (module: HglddModule, relPath: string[], signal: string, role: LocationRole) => {
       if (signal.startsWith('_')) {
@@ -224,25 +227,6 @@ export class SourceLocator {
           }
         }
       }
-    }
-    if (out.length > 0) {
-      return sortSignals(out)
-    }
-
-    // Without FIRRTL (or when it has nothing): the Verilog comments.  The
-    // server compares file names only; the full path is compared here.
-    for (const hit of await this.verilog.signalsAt(file, line)) {
-      const module = this.index.modules.get(hit.module)
-      if (!module || hit.source.line !== line || this.resolver.resolve(hit.source.file)?.file !== target) {
-        continue
-      }
-      const relPath =
-        hit.instance === undefined
-          ? []
-          : (this.index.children(module).find((c) => c.hdlPath.length === 1 && c.hdlPath[0] === hit.instance)?.hdlPath ?? [
-              hit.instance,
-            ])
-      push(module, relPath, hit.signal, hit.role)
     }
     return sortSignals(out)
   }
