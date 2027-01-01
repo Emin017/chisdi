@@ -153,6 +153,30 @@ export class SourceLocator {
     return sortByRole(dedupe(found))
   }
 
+  /** A generated output copy and its port refer to the same FIRRTL write.
+   *  Compare columns too: two distinct writes can be on one Scala line. */
+  async outputAliasWrite(
+    module: HglddModule,
+    port: string,
+    operand: string,
+    sources: LspSource[]
+  ): Promise<Candidate | undefined> {
+    const firrtl = this.firrtl
+    if (!firrtl || this.sourceCandidates(sources, 'driven').length > 0) {
+      return undefined
+    }
+    const write = async (signal: string) => {
+      const locations = await firrtl.locationsOf(module.moduleName, signal)
+      const writes = locations.filter((l) => l.role === 'driven')
+      return writes.length === 1 ? this.precise(writes[0].range, 'driven', signal) : undefined
+    }
+    const [a, b] = await Promise.all([write(port), write(operand)])
+    if (!a || !b || a.file !== b.file || a.range.beginLine !== b.range.beginLine) {
+      return undefined
+    }
+    return a.range.beginColumn === b.range.beginColumn ? a : undefined
+  }
+
   /** Where any of `signals` (fields of one bundle) is assigned, connected or
    *  read; each location lists the fields it involves. */
   async bundleUsesOf(signals: (InstanceSignal & { field: string })[]): Promise<Candidate[]> {
