@@ -7,7 +7,10 @@ import { HglddModule } from '../hgldd/types'
 import { ActiveDriver, DriverResult, ValueSource } from '../connectivity/activeDriver'
 import { DriverQuery } from '../connectivity/verilogLsp'
 import { FIXTURES } from './fixtures'
-import { VERILOG_SERVER, verilogServer } from './recordedServer'
+import { FIRRTL_SERVER, VERILOG_SERVER, firrtlServer, verilogServer } from './recordedServer'
+import { FirrtlSources } from '../firrtl/firrtlLsp'
+import { SourceLocator } from '../sourceLocations'
+import { SourceResolver } from '../sourceResolver'
 
 // ------------------------------------------------------------------ tracing
 
@@ -100,6 +103,73 @@ const M_WAVE: Wave = {
     [5, '1100'],
   ],
 }
+
+describe(`firtool output copy (${KIND} Verilog, ${FIRRTL_SERVER ? 'live' : 'recorded'} FIRRTL)`, () => {
+  const root = { moduleName: 'Copy', hgl: { file: 'Copy.scala', beginLine: 3 } } as HglddModule
+  const index = new HglddIndex([])
+  index.modules.set(root.moduleName, root)
+  const resolver = new SourceResolver({ roots: [M_DIR], exists: (p) => p === path.join(M_DIR, 'Copy.scala') })
+  const file = (ext: string) => path.join(M_DIR, `Copy.${ext}`)
+  let v: Awaited<ReturnType<typeof verilogServer>>
+  let f: Awaited<ReturnType<typeof firrtlServer>>
+  before(async () => {
+    v = await verilogServer([file('sv')], file('verilog.json'))
+    f = await firrtlServer([file('fir')], file('firrtl.json'))
+  })
+  after(async () => {
+    await v?.dispose()
+    await f?.dispose()
+  })
+
+  const trace = (firrtl?: FirrtlSources) => {
+    const sv = () => file('sv')
+    const locator = new SourceLocator(index, resolver, v.client.verilogSources(sv), firrtl)
+    const values = waveSource({ sel: [[0, '1']] })
+    const tracer = new ActiveDriver(index, v.client.driverQuery(sv), values, locator)
+    return tracer.trace(root, { instancePath: [], signal: 'out' }, 5n)
+  }
+
+  test('follows the copy to the selected mux arm and recovers the Scala write despite module-only comments', async () => {
+    const r = await trace(f.client)
+    assert.equal(r.kind, 'active')
+    assert.deepEqual(r.steps.map((s) => [s.at.signal, s.decisions, s.reads]), [
+      ['out', [], ['out_0']],
+      ['out_0', ['sel = 1'], ['a']],
+    ])
+    assert.equal(r.aliasWrite?.file, file('scala'))
+    assert.deepEqual(r.aliasWrite?.range, { file: 'Copy.scala', beginLine: 8, beginColumn: 10 })
+  })
+
+  test('a selected mux arm is not an output copy, even if the source locations coincide', async () => {
+    const query = v.client.driverQuery(() => file('sv'))
+    // Present the copy's mux itself as an output, retaining the server's evaluation.
+    const tracer = new ActiveDriver(index, {
+      ...query,
+      drivers: async (module, signal, values) => {
+        const r = await query.drivers(module, signal, values)
+        return r && { ...r, signal: { name: signal, direction: 'output' } }
+      },
+    }, waveSource({ sel: [[0, '1']] }), {
+      outputAliasWrite: async () => assert.fail('must stop before considering the mux arm an alias'),
+    })
+    const r = await tracer.trace(root, { instancePath: [], signal: 'out_0' }, 5n)
+    assert.deepEqual(last(r)?.reads, ['a'])
+  })
+
+  test('the suffix alone, a read, a different column or multiple writes do not establish an alias', async () => {
+    const write = { role: 'driven' as const, range: { file: 'Copy.scala', beginLine: 8, beginColumn: 10 } }
+    const other = { ...write, range: { ...write.range, beginColumn: 20 } }
+    for (const rhs of [undefined, [], [{ ...write, role: 'used' as const }], [other], [write, other]]) {
+      const r = await trace(rhs && {
+        locationsOf: async (_, signal) => signal === 'out' ? [write] : rhs,
+        signalsAt: async () => [],
+      })
+      assert.equal(r.kind, 'active')
+      assert.equal(r.steps.length, 1)
+      assert.equal(r.aliasWrite, undefined)
+    }
+  })
+})
 
 for (const kind of [KIND]) {
   describe(`active driver in a firtool-shaped module (${kind})`, {}, () => {

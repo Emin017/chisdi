@@ -544,7 +544,8 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
       return values.map((v) => (v && v.value ? { bits: v.value, since: v.since === undefined ? undefined : BigInt(v.since) } : undefined))
     }
     const name = (s: { instancePath: string[]; signal: string }) => [...s.instancePath, s.signal].join('.')
-    const result = await new ActiveDriver(index, this.driverQuery.query, source).trace(
+    const locator = await this.getLocator(index)
+    const result = await new ActiveDriver(index, this.driverQuery.query, source, locator).trace(
       res.root,
       { instancePath: res.instancePath, signal: res.signal },
       time
@@ -561,7 +562,6 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
       void vscode.window.showInformationMessage(`Surfer: ${result.reason}`)
       return
     }
-    const locator = await this.getLocator(index)
     if (result.kind === 'ambiguous') {
       this.log(`show driver of ${variable} @ ${time}: ${result.reason}`)
       const candidates: Candidate[] = []
@@ -582,7 +582,7 @@ export class ChiselIntegration implements vscode.Disposable, SessionHost {
       step.decisions.length > 0 ? ` (${step.decisions.join(', ')})` : ''
     }`
     vscode.window.setStatusBarMessage(`Surfer: ${summary}${result.note ? `; ${result.note}` : ''}`, 15000)
-    const scala = locator.sourceCandidates(step.sources, 'driven', summary)
+    const scala = result.aliasWrite ? [result.aliasWrite] : locator.sourceCandidates(step.sources, 'driven', summary)
     if (scala.length === 0) {
       // Only generated or library code: show the Verilog statement itself.
       await this.reveal(step.file, { file: step.file, beginLine: step.line })

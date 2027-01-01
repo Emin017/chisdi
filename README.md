@@ -425,6 +425,9 @@ that time opens, and the status bar summarizes why, e.g.
   driver; it stops at the first named signal. Run **Show driver** again on that
   signal to go one step further.
 - **Ports** are followed into the child or up to the parent's connection.
+  With matching FIRRTL, **Show driver** also looks through generated output
+  copies such as `assign out = out_0;` when both names resolve to the same
+  unique Scala write. It opens that write and reports the selected operand.
 - **Unknown values:** if a condition is x, or its signal is not in the
   waveform and cannot be computed, a list of the possible drivers appears
   instead.

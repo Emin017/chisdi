@@ -1,0 +1,22 @@
+{
+ "[\"circt/firrtlLocations\",{\"module\":\"Copy\",\"signal\":\"out\"}]": [
+  {
+   "column": 10,
+   "file": "Copy.scala",
+   "line": 8,
+   "role": "driven"
+  }
+ ],
+ "[\"circt/firrtlLocations\",{\"module\":\"Copy\",\"signal\":\"out_0\"}]": [
+  {
+   "column": 10,
+   "file": "Copy.scala",
+   "line": 8,
+   "role": "driven"
+  }
+ ],
+ "initialize": {
+  "firrtlLocationsProvider": true,
+  "firrtlModules": 1
+ }
+}

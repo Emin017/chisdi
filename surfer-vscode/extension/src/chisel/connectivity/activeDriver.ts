@@ -13,12 +13,13 @@
 //
 // Temporaries (`_`-prefixed, usually not traced) are looked through: when the
 // selected operand is one, the trace continues to its driver. Port
-// connections are followed across instances. The trace stops at the first
-// statement whose selected operand is anything else.
+// connections are followed across instances, and generated output copies
+// are transparent when FIRRTL confirms the same write on both sides.
 import { HglddIndex } from '../hgldd/index'
 import { HglddModule } from '../hgldd/types'
+import type { Candidate, SourceLocator } from '../sourceLocations'
 import { SignalRef, moduleAtPath } from './hierarchy'
-import { ClockEdge, DriverQuery, Location, LspSource, LspValue, Values, locationLine } from './verilogLsp'
+import { ClockEdge, DriverQuery, Location, LspSignalDrivers, LspSource, LspValue, Values, locationLine } from './verilogLsp'
 
 /** A signal's value at a time, and when it last changed. */
 export interface WaveValue {
@@ -59,8 +60,9 @@ export interface DriverCandidate {
 export type DriverResult =
   /** `steps` ends with the statement to show; earlier steps are the
    *  temporaries and ports passed through. `note` says why the trace stopped
-   *  early, if it did. */
-  | { kind: 'active'; steps: DriverStep[]; note?: string }
+   *  early, if it did. `aliasWrite` is the original Scala write shared by
+   *  an output and its copy, even if the last step lacks a useful comment. */
+  | { kind: 'active'; steps: DriverStep[]; note?: string; aliasWrite?: Candidate }
   /** The values do not decide between `candidates`. */
   | { kind: 'ambiguous'; steps: DriverStep[]; reason: string; candidates: DriverCandidate[] }
   | { kind: 'none'; steps: DriverStep[]; reason: string }
@@ -75,7 +77,8 @@ export class ActiveDriver {
   constructor(
     private readonly index: HglddIndex,
     private readonly query: DriverQuery,
-    private readonly source: ValueSource
+    private readonly source: ValueSource,
+    private readonly locator?: Pick<SourceLocator, 'outputAliasWrite'>
   ) {}
 
   async trace(root: HglddModule, start: SignalRef, cursor: bigint): Promise<DriverResult> {
@@ -83,12 +86,17 @@ export class ActiveDriver {
     let at = start
     let time = cursor
     let retimed = false
+    let aliasWrite: Candidate | undefined
     for (let n = 0; n < MAX_STEPS; n++) {
       const module = moduleAtPath(this.index, root, at.instancePath)
       if (!module) {
         return { kind: 'none', steps, reason: `no debug info for the instance of ${name(at)}` }
       }
       const reply = await this.query.drivers(module, at.signal)
+      if (aliasWrite && !reply?.drivers.length) {
+        // The copy has no local statement to evaluate. We still know the write.
+        return { kind: 'active', steps, aliasWrite }
+      }
       if (!reply) {
         return {
           kind: 'none',
@@ -217,18 +225,27 @@ export class ActiveDriver {
         return {
           kind: 'active',
           steps,
+          aliasWrite,
           note: `the condition reading ${describe(ev.undecided).join(', ')} is unknown`,
         }
       }
       const next = ev.selected?.name
-      if (next?.startsWith('_')) {
-        at = { instancePath: at.instancePath, signal: next }
-        time = sample
-        continue
+      if (!next) {
+        return { kind: 'active', steps, aliasWrite }
       }
-      return { kind: 'active', steps }
+      if (!next.startsWith('_')) {
+        if (aliasWrite || ev.decisions.length || !possibleOutputCopy(reply, next)) {
+          return { kind: 'active', steps, aliasWrite }
+        }
+        aliasWrite = await this.locator?.outputAliasWrite(module, at.signal, next, s.sources ?? [])
+        if (!aliasWrite) {
+          return { kind: 'active', steps }
+        }
+      }
+      at = { instancePath: at.instancePath, signal: next }
+      time = sample
     }
-    return { kind: 'active', steps, note: `stopped after ${MAX_STEPS} steps` }
+    return { kind: 'active', steps, aliasWrite, note: `stopped after ${MAX_STEPS} steps` }
   }
 
   /** Waveform values of `names` in one instance at one time, with a child
@@ -308,6 +325,14 @@ export class ActiveDriver {
     }
     return best
   }
+}
+
+/** A selected name can also be a mux arm. Require a single continuous
+ *  assignment whose only dependency is that name, then check FIRRTL. */
+function possibleOutputCopy({ signal, drivers, needs }: LspSignalDrivers, next: string): boolean {
+  return signal.direction === 'output' && signal.name !== next &&
+    drivers.length === 1 && !drivers[0].procedural && drivers[0].lhs.length === 1 &&
+    needs.length === 1 && needs[0] === next
 }
 
 /** The level of a one-bit value; undefined for x and z. */

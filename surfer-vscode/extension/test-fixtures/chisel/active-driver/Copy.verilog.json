@@ -1,0 +1,463 @@
+{
+ "[\"circt/signalDrivers\",{\"module\":\"Copy\",\"signal\":\"out\",\"textDocument\":{\"uri\":\"test:///Copy.sv\"},\"values\":{}}]": {
+  "childPorts": {},
+  "drivers": [
+   {
+    "lhs": [
+     "out"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 20,
+       "line": 2
+      },
+      "start": {
+       "character": 9,
+       "line": 2
+      }
+     },
+     "uri": "test:///Copy.sv"
+    },
+    "procedural": false,
+    "sources": [
+     {
+      "column": 7,
+      "file": "Copy.scala",
+      "line": 3
+     }
+    ]
+   }
+  ],
+  "evaluation": {
+   "active": 0,
+   "decisions": [],
+   "holds": [
+    true
+   ],
+   "selected": {
+    "name": "out_0",
+    "names": [
+     "out_0"
+    ]
+   }
+  },
+  "needs": [
+   "out_0"
+  ],
+  "signal": {
+   "direction": "output",
+   "name": "out"
+  }
+ },
+ "[\"circt/signalDrivers\",{\"module\":\"Copy\",\"signal\":\"out\",\"textDocument\":{\"uri\":\"test:///Copy.sv\"}}]": {
+  "childPorts": {},
+  "drivers": [
+   {
+    "lhs": [
+     "out"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 20,
+       "line": 2
+      },
+      "start": {
+       "character": 9,
+       "line": 2
+      }
+     },
+     "uri": "test:///Copy.sv"
+    },
+    "procedural": false,
+    "sources": [
+     {
+      "column": 7,
+      "file": "Copy.scala",
+      "line": 3
+     }
+    ]
+   }
+  ],
+  "needs": [
+   "out_0"
+  ],
+  "signal": {
+   "direction": "output",
+   "name": "out"
+  }
+ },
+ "[\"circt/signalDrivers\",{\"module\":\"Copy\",\"signal\":\"out_0\",\"textDocument\":{\"uri\":\"test:///Copy.sv\"},\"values\":{\"sel\":\"1\"}}]": {
+  "childPorts": {},
+  "drivers": [
+   {
+    "lhs": [
+     "out_0"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 12,
+       "line": 1
+      },
+      "start": {
+       "character": 7,
+       "line": 1
+      }
+     },
+     "uri": "test:///Copy.sv"
+    },
+    "procedural": false,
+    "sources": [
+     {
+      "column": 7,
+      "file": "Copy.scala",
+      "line": 3
+     }
+    ]
+   }
+  ],
+  "evaluation": {
+   "active": 0,
+   "decisions": [
+    {
+     "name": "sel",
+     "value": "1"
+    }
+   ],
+   "holds": [
+    true
+   ],
+   "selected": {
+    "name": "a",
+    "names": [
+     "a"
+    ]
+   }
+  },
+  "needs": [
+   "sel",
+   "a",
+   "b"
+  ],
+  "signal": {
+   "name": "out_0"
+  }
+ },
+ "[\"circt/signalDrivers\",{\"module\":\"Copy\",\"signal\":\"out_0\",\"textDocument\":{\"uri\":\"test:///Copy.sv\"}}]": {
+  "childPorts": {},
+  "drivers": [
+   {
+    "lhs": [
+     "out_0"
+    ],
+    "location": {
+     "range": {
+      "end": {
+       "character": 12,
+       "line": 1
+      },
+      "start": {
+       "character": 7,
+       "line": 1
+      }
+     },
+     "uri": "test:///Copy.sv"
+    },
+    "procedural": false,
+    "sources": [
+     {
+      "column": 7,
+      "file": "Copy.scala",
+      "line": 3
+     }
+    ]
+   }
+  ],
+  "needs": [
+   "sel",
+   "a",
+   "b"
+  ],
+  "signal": {
+   "name": "out_0"
+  }
+ },
+ "initialize": {
+  "moduleConnectivityProvider": true,
+  "reservedWords": [
+   "accept_on",
+   "alias",
+   "always",
+   "always_comb",
+   "always_ff",
+   "always_latch",
+   "and",
+   "assert",
+   "assign",
+   "assume",
+   "attribute",
+   "automatic",
+   "before",
+   "begin",
+   "bind",
+   "bins",
+   "binsof",
+   "bit",
+   "break",
+   "buf",
+   "bufif0",
+   "bufif1",
+   "byte",
+   "case",
+   "casex",
+   "casez",
+   "cell",
+   "chandle",
+   "checker",
+   "class",
+   "clocking",
+   "cmos",
+   "config",
+   "const",
+   "constraint",
+   "context",
+   "continue",
+   "cover",
+   "covergroup",
+   "coverpoint",
+   "cross",
+   "deassign",
+   "default",
+   "defparam",
+   "design",
+   "disable",
+   "dist",
+   "do",
+   "edge",
+   "else",
+   "end",
+   "endattribute",
+   "endcase",
+   "endchecker",
+   "endclass",
+   "endclocking",
+   "endconfig",
+   "endfunction",
+   "endgenerate",
+   "endgroup",
+   "endinterface",
+   "endmodule",
+   "endpackage",
+   "endprimitive",
+   "endprogram",
+   "endproperty",
+   "endspecify",
+   "endsequence",
+   "endtable",
+   "endtask",
+   "enum",
+   "event",
+   "eventually",
+   "expect",
+   "export",
+   "extends",
+   "extern",
+   "final",
+   "first_match",
+   "for",
+   "force",
+   "foreach",
+   "forever",
+   "fork",
+   "forkjoin",
+   "function",
+   "generate",
+   "genvar",
+   "global",
+   "highz0",
+   "highz1",
+   "if",
+   "iff",
+   "ifnone",
+   "ignore_bins",
+   "illegal_bins",
+   "implements",
+   "implies",
+   "import",
+   "incdir",
+   "include",
+   "initial",
+   "initvar",
+   "inout",
+   "input",
+   "inside",
+   "instance",
+   "int",
+   "integer",
+   "interconnect",
+   "interface",
+   "intersect",
+   "join",
+   "join_any",
+   "join_none",
+   "large",
+   "let",
+   "liblist",
+   "library",
+   "local",
+   "localparam",
+   "logic",
+   "longint",
+   "macromodule",
+   "matches",
+   "medium",
+   "modport",
+   "module",
+   "nand",
+   "negedge",
+   "nettype",
+   "new",
+   "nexttime",
+   "nmos",
+   "nor",
+   "noshowcancelled",
+   "not",
+   "notif0",
+   "notif1",
+   "null",
+   "or",
+   "output",
+   "package",
+   "packed",
+   "parameter",
+   "pmos",
+   "posedge",
+   "primitive",
+   "priority",
+   "program",
+   "property",
+   "protected",
+   "pull0",
+   "pull1",
+   "pulldown",
+   "pullup",
+   "pulsestyle_onevent",
+   "pulsestyle_ondetect",
+   "pure",
+   "rand",
+   "randc",
+   "randcase",
+   "randsequence",
+   "rcmos",
+   "real",
+   "realtime",
+   "ref",
+   "reg",
+   "reject_on",
+   "release",
+   "repeat",
+   "restrict",
+   "return",
+   "rnmos",
+   "rpmos",
+   "rtran",
+   "rtranif0",
+   "rtranif1",
+   "s_always",
+   "s_eventually",
+   "s_nexttime",
+   "s_until",
+   "s_until_with",
+   "scalared",
+   "sequence",
+   "shortint",
+   "shortreal",
+   "showcancelled",
+   "signed",
+   "small",
+   "soft",
+   "solve",
+   "specify",
+   "specparam",
+   "static",
+   "strength",
+   "string",
+   "strong",
+   "strong0",
+   "strong1",
+   "struct",
+   "super",
+   "supply0",
+   "supply1",
+   "sync_accept_on",
+   "sync_reject_on",
+   "table",
+   "tagged",
+   "task",
+   "this",
+   "throughout",
+   "time",
+   "timeprecision",
+   "timeunit",
+   "tran",
+   "tranif0",
+   "tranif1",
+   "tri",
+   "tri0",
+   "tri1",
+   "triand",
+   "trior",
+   "trireg",
+   "type",
+   "typedef",
+   "union",
+   "unique",
+   "unique0",
+   "unsigned",
+   "until",
+   "until_with",
+   "untyped",
+   "use",
+   "uwire",
+   "var",
+   "vectored",
+   "virtual",
+   "void",
+   "wait",
+   "wait_order",
+   "wand",
+   "weak",
+   "weak0",
+   "weak1",
+   "while",
+   "wildcard",
+   "wire",
+   "with",
+   "within",
+   "wor",
+   "xnor",
+   "xor",
+   "INIT_RANDOM",
+   "INIT_RANDOM_PROLOG_",
+   "PRINTF_COND",
+   "PRINTF_COND_",
+   "STOP_COND",
+   "STOP_COND_",
+   "RANDOM",
+   "RANDOMIZE",
+   "RANDOMIZE_DELAY",
+   "RANDOMIZE_GARBAGE_ASSIGN",
+   "RANDOMIZE_INVALID_ASSIGN",
+   "RANDOMIZE_REG_INIT",
+   "RANDOMIZE_MEM_INIT",
+   "SYNTHESIS",
+   "PRINTF_COND",
+   "VCS",
+   "ENABLE_INITIAL_REG_"
+  ],
+  "signalDriversProvider": true,
+  "sourceLocationsProvider": true
+ }
+}
